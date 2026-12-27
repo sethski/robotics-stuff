@@ -1,90 +1,60 @@
-import { useState } from 'react';
-import { UNO_PINS } from '../design/pins';
-import { getPart } from '../parts/registry';
+import { Cable } from 'lucide-react';
 import { useDesign } from '../state/DesignContext';
-import type { BoardPinId } from '../design/types';
+import { getPart } from '../parts/registry';
+import type { BoardPinId, PlacedPart } from '../design/types';
 import { validBoardPinsFor } from './wiringModel';
+import { partName } from './catalog';
 
-export function WiringPanel() {
-  const { design, reassignPin } = useDesign();
-  const [pendingPartPin, setPendingPartPin] = useState<string | null>(null);
-
-  const selectedId = design.selectedInstanceId;
-  if (!selectedId) return null;
-
-  const placed = design.parts.find((p) => p.instanceId === selectedId);
-  if (!placed) return null;
-
-  const def = getPart(placed.partId);
-  if (def.pins.length === 0) return null;
-
-  const pendingKind = pendingPartPin
-    ? def.pins.find((p) => p.id === pendingPartPin)?.kind
-    : undefined;
-  const validBoard = pendingKind
-    ? validBoardPinsFor(pendingKind, design, selectedId, pendingPartPin ?? undefined)
-    : [];
-
-  function onPartPinClick(pinId: string) {
-    setPendingPartPin((prev) => (prev === pinId ? null : pinId));
+export function WiringPanel({ part }: { part: PlacedPart }) {
+  const { design, reassignPin, autoAssign, select } = useDesign();
+  const def = getPart(part.partId);
+  if (def.codeable) {
+    const connected = design.parts.filter((p) => p.placement && getPart(p.partId).pins.length);
+    return (
+      <section className="wiring">
+        <h3 className="eyebrow">Connected components</h3>
+        {!connected.length && <p className="panel-hint">Mount a motor or sensor to assign pins.</p>}
+        {connected.map((p) => (
+          <button key={p.instanceId} onClick={() => select(p.instanceId)}>
+            {partName(p, design)}{' '}
+            <code>
+              {Object.values(p.pinMap)
+                .filter((pin) => !['GND', '5V'].includes(pin))
+                .join(' ')}
+            </code>
+          </button>
+        ))}
+      </section>
+    );
   }
-
-  function onBoardPinClick(boardPin: BoardPinId) {
-    if (!pendingPartPin) return;
-    if (!validBoard.includes(boardPin)) return;
-    reassignPin(pendingPartPin, boardPin);
-    setPendingPartPin(null);
-  }
-
+  if (!def.pins.length) return null;
   return (
-    <aside className="build-wiring" aria-label="Wiring panel">
-      <h3>Wiring</h3>
-
-      <div className="build-wiring-section">
-        <h4>Part pins</h4>
-        <div className="build-pin-grid">
-          {def.pins.map((pin) => {
-            const assigned = placed.pinMap[pin.id];
-            const classes = ['build-pin'];
-            if (assigned) classes.push('build-pin--assigned');
-            if (pendingPartPin === pin.id) classes.push('build-pin--selected');
-            return (
-              <button
-                key={pin.id}
-                type="button"
-                className={classes.join(' ')}
-                onClick={() => onPartPinClick(pin.id)}
-              >
-                {pin.id}
-                {assigned ? ` → ${assigned}` : ''}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="build-wiring-section">
-        <h4>Board pins</h4>
-        <div className="build-pin-grid">
-          {UNO_PINS.map((pin) => {
-            const isValid = pendingPartPin !== null && validBoard.includes(pin.id);
-            const classes = ['build-pin'];
-            if (isValid) classes.push('build-pin--valid');
-            else if (pendingPartPin) classes.push('build-pin--used');
-            return (
-              <button
-                key={pin.id}
-                type="button"
-                className={classes.join(' ')}
-                disabled={pendingPartPin !== null && !isValid}
-                onClick={() => onBoardPinClick(pin.id)}
-              >
-                {pin.id}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </aside>
+    <section className="wiring">
+      <h3 className="eyebrow">
+        <Cable size={15} /> Wiring
+      </h3>
+      {def.pins.map((pin) => (
+        <label key={pin.id}>
+          <span>{pin.id.toUpperCase()}</span>
+          <select
+            aria-label={pin.id + ' pin'}
+            value={part.pinMap[pin.id] ?? ''}
+            onChange={(e) => reassignPin(pin.id, e.target.value as BoardPinId)}
+          >
+            <option value="" disabled>
+              Unassigned
+            </option>
+            {validBoardPinsFor(pin.kind, design, part.instanceId, pin.id).map((id) => (
+              <option key={id}>{id}</option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {def.pins.some((p) => !part.pinMap[p.id]) && (
+        <button className="action" onClick={autoAssign}>
+          Auto-assign pins
+        </button>
+      )}
+    </section>
   );
 }

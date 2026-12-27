@@ -1,94 +1,262 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  Blocks,
+  Box,
+  CheckCircle2,
+  ChevronDown,
+  CircleAlert,
+  Focus,
+  Grid2X2,
+  Layers,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Mouse,
+  Move,
+  Plus,
+  Redo2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useDesign } from '../state/DesignContext';
-import { listSnapTargets } from '../design/placement';
-import { getPart } from '../parts/registry';
-import { BalanceMeter } from './BalanceMeter';
+import { readiness } from '../engine/simulationHardware';
+import { isSceneVisible } from '../design/balance';
 import { PartPalette } from './PartPalette';
-import { WiringPanel } from './WiringPanel';
+import { Assembly } from './Assembly';
+import { Viewport } from '../scene/Viewport';
+import type { CameraView } from '../scene/camera';
+import { partName } from './catalog';
 import './build.css';
 
-function SnapPlacementControls() {
-  const { design, placeSnap } = useDesign();
-  const selectedId = design.selectedInstanceId;
-  if (!selectedId) return null;
-
-  const selected = design.parts.find((p) => p.instanceId === selectedId);
-  if (!selected || selected.placement !== null) return null;
-
-  const targets = listSnapTargets(design, selectedId);
-  if (targets.length === 0) return null;
-
+function Tool({
+  label,
+  children,
+  click,
+  disabled,
+  active,
+}: {
+  label: string;
+  children: ReactNode;
+  click: () => void;
+  disabled?: boolean;
+  active?: boolean;
+}) {
   return (
-    <div className="build-snap-targets" role="list" aria-label="Snap placement targets">
-      <h4 className="build-snap-targets-title">Snap to</h4>
-      {targets.map((t) => {
-        const host = design.parts.find((p) => p.instanceId === t.hostInstanceId);
-        const hostLabel = host ? getPart(host.partId).label : t.hostInstanceId;
-        const label = `${hostLabel} · ${t.hostSnapId}`;
-        return (
-          <button
-            key={`${t.hostInstanceId}:${t.hostSnapId}:${t.partSnapId}`}
-            type="button"
-            role="listitem"
-            className="build-snap-target-btn"
-            onClick={() =>
-              placeSnap(selectedId, t.hostInstanceId, t.hostSnapId, t.partSnapId)
-            }
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={click}
+    >
+      {children}
+    </button>
   );
 }
 
-function NudgeControls() {
-  const { design, nudge, rotateSelected } = useDesign();
-  const selected = design.selectedInstanceId;
-  const canNudge =
-    selected !== null &&
-    design.parts.find((p) => p.instanceId === selected)?.placement?.kind === 'grid';
-
+function Stage({ expand, wide }: { expand: () => void; wide: boolean }) {
+  const { design, loadStarter, undo, redo, canUndo, canRedo, autoPlace, removeSelected, select } =
+    useDesign();
+  const [view, setView] = useState<CameraView>('perspective');
+  const [grid, setGrid] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [reset, setReset] = useState(0);
+  const current = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
+  const unplaced = current && !isSceneVisible(current);
+  function fit(next: CameraView) {
+    setView(next);
+    setZoom(1);
+    setReset((n) => n + 1);
+  }
   return (
-    <div className="build-nudge" aria-label="Nudge controls">
-      <div className="build-nudge-row">
-        <button type="button" disabled={!canNudge} onClick={() => nudge(0, 1)} aria-label="Nudge up">
-          ↑
-        </button>
+    <div className="stage">
+      <Viewport view={view} resetKey={reset} grid={grid} zoom={zoom} />
+      <div className="stage-upper">
+        <div className="tools">
+          <Tool label="Undo" disabled={!canUndo} click={undo}>
+            <Undo2 />
+          </Tool>
+          <Tool label="Redo" disabled={!canRedo} click={redo}>
+            <Redo2 />
+          </Tool>
+        </div>
+        <div className="tools">
+          <label className="view-option">
+            <Box size={16} />
+            <select
+              aria-label="Camera view"
+              value={view}
+              onChange={(e) => fit(e.target.value as CameraView)}
+            >
+              <option value="perspective">Perspective</option>
+              <option value="front">Front</option>
+              <option value="top">Top</option>
+              <option value="side">Side</option>
+            </select>
+            <ChevronDown size={14} />
+          </label>
+          <i />
+          <Tool label="Show grid" active={grid} click={() => setGrid(!grid)}>
+            <Grid2X2 />
+          </Tool>
+          <Tool label={wide ? 'Exit focus mode' : 'Focus mode'} active={wide} click={expand}>
+            {wide ? <Minimize2 /> : <Maximize2 />}
+          </Tool>
+        </div>
       </div>
-      <div className="build-nudge-row">
-        <button type="button" disabled={!canNudge} onClick={() => nudge(-1, 0)} aria-label="Nudge left">
-          ←
-        </button>
-        <button type="button" disabled={!canNudge} onClick={() => nudge(1, 0)} aria-label="Nudge right">
-          →
-        </button>
+      {!design.parts.some(isSceneVisible) && (
+        <div className="starter">
+          <h2>Start with a chassis</h2>
+          <p>Choose one from the parts library or explore a complete line follower.</p>
+          <button className="action" onClick={loadStarter}>
+            Load starter robot
+          </button>
+        </div>
+      )}
+      {unplaced && (
+        <div className="tools place-part">
+          <strong>Place {partName(current, design)}</strong>
+          <button onClick={autoPlace}>Auto-place</button>
+          <Tool label="Cancel placement" click={removeSelected}>
+            <X />
+          </Tool>
+        </div>
+      )}
+      {current && !unplaced && wide && (
+        <div className="tools place-part">
+          <button onClick={expand}>Inspect {partName(current, design)}</button>
+          <Tool label="Deselect" click={() => select(null)}>
+            <X />
+          </Tool>
+        </div>
+      )}
+      <div className="stage-lower">
+        <div className="tools">
+          <Tool
+            label="Zoom out"
+            disabled={zoom <= 0.55}
+            click={() => setZoom(Math.max(0.55, zoom / 1.2))}
+          >
+            <Minus />
+          </Tool>
+          <Tool
+            label="Zoom in"
+            disabled={zoom >= 2.75}
+            click={() => setZoom(Math.min(2.75, zoom * 1.2))}
+          >
+            <Plus />
+          </Tool>
+          <i />
+          <Tool label="Reset camera" click={() => fit('perspective')}>
+            <Focus />
+          </Tool>
+        </div>
       </div>
-      <div className="build-nudge-row">
-        <button type="button" disabled={!canNudge} onClick={() => nudge(0, -1)} aria-label="Nudge down">
-          ↓
-        </button>
-      </div>
-      <button type="button" disabled={!canNudge} onClick={() => rotateSelected(1)} aria-label="Rotate 90 degrees">
-        ↻ 90°
-      </button>
     </div>
   );
 }
 
 export function BuildHud() {
-  const { mode } = useDesign();
-  if (mode !== 'build') return null;
+  const { design, select, undo, redo, nudge, removeSelected, setMode } = useDesign();
+  const [wide, setWide] = useState(false);
+  const [panel, setPanel] = useState<'parts' | 'assembly' | null>(null);
+  const selected = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
+  const issues = readiness(design);
+  const [showIssues, setShowIssues] = useState(false);
+  const close = () => setPanel(null);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (
+        document.querySelector('dialog[open]') ||
+        (e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')
+      )
+        return;
+      if (e.key === 'Escape') {
+        setPanel(null);
+        setWide(false);
+        setShowIssues(false);
+        select(null);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      }
+      if (!selected) return;
+      if (e.key === 'Delete') removeSelected();
+      if (selected.placement?.kind !== 'grid') return;
+      const moves: Record<string, [number, number]> = {
+        ArrowUp: [0, 1],
+        ArrowDown: [0, -1],
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+      };
+      if (moves[e.key]) {
+        e.preventDefault();
+        nudge(...moves[e.key]);
+      }
+    }
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [selected, select, undo, redo, removeSelected, nudge]);
 
   return (
-    <div className="build-hud">
-      <PartPalette />
-      <div className="build-bottom">
-        <BalanceMeter />
-        <SnapPlacementControls />
-        <NudgeControls />
+    <div className={'builder' + (wide ? ' wide' : '')} data-panel={panel}>
+      <div className="workbench">
+        {panel && <button className="panel-backdrop" aria-label="Close panel" onClick={close} />}
+        <PartPalette close={close} />
+        <Stage wide={wide} expand={() => setWide(!wide)} />
+        <Assembly close={close} />
       </div>
-      <WiringPanel />
+      {!wide && (
+        <div className="mobile-bar">
+          <button onClick={() => setPanel('parts')}>
+            <Blocks size={17} />
+            Parts
+          </button>
+          <button onClick={() => setPanel('assembly')}>
+            <Layers size={17} />
+            {selected ? 'Inspect' : 'Assembly'}
+          </button>
+        </div>
+      )}
+      <div className="build-status">
+        {!issues.length ? (
+          <span className="status-good">
+            <CheckCircle2 />
+            Robot ready
+          </span>
+        ) : (
+          <button onClick={() => setShowIssues(!showIssues)} aria-expanded={showIssues}>
+            <CircleAlert />
+            {issues.length} build {issues.length === 1 ? 'issue' : 'issues'}
+          </button>
+        )}
+        <span className="mouse-hints">
+          <Mouse />
+          Drag to orbit <b>·</b> Scroll to zoom <b>·</b> <Move />
+          Right-drag to pan
+        </span>
+        <span>{design.parts.filter(isSceneVisible).length} mounted</span>
+        {issues.length > 0 && showIssues && (
+          <div className="issue-popover">
+            <h3>Before you run</h3>
+            {issues.map((message, index) => (
+              <p key={index}>{message}</p>
+            ))}
+            <button
+              className="action"
+              onClick={() => {
+                setMode('race');
+                setShowIssues(false);
+              }}
+            >
+              View race checks
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
