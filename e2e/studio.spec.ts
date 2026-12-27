@@ -28,7 +28,9 @@ test('repairs a sketch, finishes Twin Bend and hits a wall on a custom track', a
   await expect(page.getByLabel('3D robot workspace')).toBeVisible();
 
   await test.step('Remove a wheel, inspect the readiness error, and restore it', async () => {
-    await assembly(page).getByRole('button', { name: /^Left Wheel/ }).click();
+    await assembly(page)
+      .getByRole('button', { name: /^Left Wheel/ })
+      .click();
     await assembly(page).getByRole('button', { name: 'Remove part' }).click();
     await page.getByRole('button', { name: 'Run simulation' }).click();
     await expect(page.getByRole('alert')).toContainText('Snap two wheels onto the same axle.');
@@ -40,7 +42,9 @@ test('repairs a sketch, finishes Twin Bend and hits a wall on a custom track', a
 
   await test.step('Edit through the Uno inspector and verify the line error', async () => {
     await assembly(page).getByRole('button', { name: 'Assembly', exact: true }).click();
-    await assembly(page).getByRole('button', { name: /^Arduino Uno/ }).click();
+    await assembly(page)
+      .getByRole('button', { name: /^Arduino Uno/ })
+      .click();
     await assembly(page).getByRole('button', { name: 'Edit sketch' }).click();
     const sketch = editor(page);
     await expect(sketch).toBeVisible();
@@ -48,7 +52,9 @@ test('repairs a sketch, finishes Twin Bend and hits a wall on a custom track', a
     await page.keyboard.insertText('@');
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
     await expect(page.getByRole('button', { name: /^Line \d+$/ })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: 'Unsupported character' })).toContainText('"@"');
+    await expect(page.getByRole('status').filter({ hasText: 'Unsupported character' })).toContainText(
+      '"@"',
+    );
     await page.getByRole('button', { name: 'Run sketch' }).click();
     await expect(mode(page, 'Code')).toHaveAttribute('aria-current', 'page');
 
@@ -64,7 +70,9 @@ test('repairs a sketch, finishes Twin Bend and hits a wall on a custom track', a
     await expect(page.getByRole('img', { name: 'Twin Bend line following course' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Playback speed' }).selectOption('4');
     await expect(page.getByLabel('Serial output')).toContainText('Steering');
-    await expect(page.getByRole('status').filter({ hasText: 'Finished in' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('status').filter({ hasText: 'Finished in' })).toBeVisible({
+      timeout: 30_000,
+    });
     const data = page.getByRole('complementary', { name: 'Race data' });
     await expect(data.getByText(/Course progress/)).toHaveText(/100%/);
     await expect(data.getByText(/Collisions/)).toHaveText('Collisions 0');
@@ -135,7 +143,10 @@ test('preserves pin remapping and sketch edits across reload and export', async 
       sketch: { name: 'Track Bot', source: sketch },
       design: {
         parts: expect.arrayContaining([
-          expect.objectContaining({ partId: 'dc-motor', pinMap: expect.objectContaining({ pwm: 'D9' }) }),
+          expect.objectContaining({
+            partId: 'dc-motor',
+            pinMap: expect.objectContaining({ pwm: 'D9' }),
+          }),
         ]),
       },
     });
@@ -153,12 +164,18 @@ test.describe('touch viewport', () => {
   test('reloads offline and opens the editor and race by touch', async ({ page, context }) => {
     await test.step('Activate the production service worker and reload offline', async () => {
       await page.goto('/');
-      await expect.poll(() => page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        return registration?.active?.state;
-      })).toBe('activated');
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            return registration?.active?.state;
+          }),
+        )
+        .toBe('activated');
       await page.reload();
-      await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
+      await expect
+        .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state))
+        .toBe('activated');
       await context.setOffline(true);
       await page.reload();
       await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
@@ -171,7 +188,9 @@ test.describe('touch viewport', () => {
       await expect(parts.getByRole('button', { name: 'Select 2WD Chassis' })).toBeVisible();
       await parts.getByRole('button', { name: 'Close parts library' }).tap();
       await page.getByRole('button', { name: 'Assembly', exact: true }).tap();
-      await assembly(page).getByRole('button', { name: /^Arduino Uno/ }).tap();
+      await assembly(page)
+        .getByRole('button', { name: /^Arduino Uno/ })
+        .tap();
       await assembly(page).getByRole('button', { name: 'Edit sketch' }).tap();
       await expect(editor(page)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Run sketch' })).toBeInViewport();
@@ -180,4 +199,71 @@ test.describe('touch viewport', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
   });
+});
+
+test('replays a failed sensor experiment after export, reset and import', async ({ page }) => {
+  await page.goto('/');
+  await mode(page, 'Race').click();
+  const fault = page.getByRole('combobox', { name: 'Sensor fault' });
+  const run = async () => {
+    await expect(fault).toHaveValue('left');
+    await page.getByLabel('Playback speed').selectOption('4');
+    await page.getByRole('button', { name: 'Start race' }).click();
+    await expect(page.getByRole('alert')).toContainText('Race failed');
+    await expect(page.getByText('Left IR 0', { exact: true })).toBeVisible();
+    const timer = await page.locator('.race-clock').innerText();
+    const history = page.getByRole('slider', { name: 'Run history' });
+    await history.press('Home');
+    await expect(page.locator('.race-clock')).toHaveText('00:00.00');
+    await history.press('ArrowRight');
+    await expect(page.locator('.race-clock')).toHaveText('00:00.02');
+    await page.getByRole('button', { name: 'Latest' }).click();
+    await expect(page.locator('.race-clock')).toHaveText(timer);
+    const file = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export trace CSV' }).click();
+    return readFile(await (await file).path(), 'utf8');
+  };
+  await page.getByRole('button', { name: 'Edit track' }).click();
+  await page.getByRole('button', { name: 'New straight track' }).click();
+  await page.getByRole('button', { name: 'Save track' }).click();
+  await fault.selectOption('left');
+  const first = await run();
+  expect(first).toContain('failed');
+  const project = await download(page, /^Robot and sketch/, 'Line_Follower.json');
+  await page.getByRole('button', { name: /Project options/ }).click();
+  await page.getByText('New empty project').click();
+  await page.getByRole('button', { name: 'Replace project' }).click();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: /Project options/ }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Experiment.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(project),
+  });
+  await expect(page.getByText('Robot ready', { exact: true })).toBeVisible();
+  await mode(page, 'Race').click();
+  await expect(page.getByRole('combobox', { name: 'Track', exact: true })).toHaveValue('Custom track');
+  expect(await run()).toBe(first);
+});
+
+test('keeps the unsaved alert after transient errors until a successful autosave', async ({ page }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'roboarena.design.v1' && !sessionStorage.getItem('retry')) {
+        throw new DOMException('Simulated full storage', 'QuotaExceededError');
+      }
+      return write.call(this, key, value);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add 65 mm Wheel' }).click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Could not save');
+  await alert.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(alert).toContainText('Unsaved changes');
+  await page.evaluate(() => sessionStorage.setItem('retry', 'true'));
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(alert).toHaveCount(0);
 });
