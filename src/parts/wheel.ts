@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { Matrix4 } from "three";
+import { assembly, box, disc, mm, turned } from '../geometry/machining';
 import type { PartDef, PartPiece } from './types';
 
 export interface WheelParams {
@@ -17,29 +18,41 @@ export const wheel: PartDef<WheelParams> = {
   snaps: [{ id: 'shaft', type: 'wheel-shaft', position: [0, 0, 0], normal: [0, 0, 1] }],
   pins: [],
   build(params, ctx): PartPiece[] {
-    const tyre = new THREE.CylinderGeometry(
-      params.radius,
-      params.radius,
-      params.width,
-      ctx.segments,
-    );
-    tyre.rotateX(Math.PI / 2);
-    const pieces: PartPiece[] = [
-      { name: 'tyre', geometry: tyre, material: 'rubber', movable: true },
-    ];
+    const { add, rotatingGroups } = assembly();
+    const r = mm(params.radius);
+    const w = mm(params.width) / 2;
+    const rim = r * 0.67;
+    const hub = Math.min(mm(params.hubRadius) * 0.77, rim * 0.6);
+    const high = ctx.detail === 'high';
+    const sides = high ? 20 : 12;
+    const crown = high ? r - 1.7 : r;
+    add('tyre', 'rubber', turned([
+      [rim, -w], [crown, -w + 1.7], [crown, w - 1.7], [rim, w], [rim, -w],
+    ], sides));
 
-    // The hub is cosmetic — at low detail it is inside the tyre silhouette anyway.
-    if (ctx.detail === 'high') {
-      const hub = new THREE.CylinderGeometry(
-        params.hubRadius,
-        params.hubRadius,
-        params.width * 1.05,
-        ctx.segments,
-      );
-      hub.rotateX(Math.PI / 2);
-      pieces.push({ name: 'hub', geometry: hub, material: 'plastic', movable: true });
+    if (high) {
+      for (let i = 0; i < 24; i++) {
+        const lug = box(3, r * 0.165, 2 * w - 3);
+        // Raked, alternating lugs leave a deep break in the silhouette.
+        lug.applyMatrix4(new Matrix4().makeShear(0, 0, 0, 0, 0, i % 2 === 0 ? 0.11 : -0.11));
+        lug.translate(r - 1.75, 0, 0).rotateZ(i * Math.PI / 12);
+        add('lug', 'rubber', lug, 0, 0, 0, 0xeeeeee);
+      }
     }
 
-    return pieces;
+    const yellow = 0xffb600;
+    add('rim', 'plastic', turned([
+      [rim - 3, -w + 1], [rim + 0.4, -w + 1], [rim + 0.4, w],
+      [rim - 3, w], [rim - 3, -w + 1],
+    ], sides), 0, 0, 0, yellow);
+    for (let i = 0; i < 6; i++) {
+      const spoke = box(rim - hub, 4.5, 2 * w - 6)
+        .translate((rim + hub) / 2 - 1, 0, 0).rotateZ(i * Math.PI / 3);
+      add('spoke', 'plastic', spoke, 0, 0, 0, yellow);
+    }
+    add('hub', 'plastic', disc(hub, w * 2, high ? 16 : 8), 0, 0, 0, yellow);
+    add('hex', 'metal', disc(hub * 0.6, 2, 6), 0, 0, w + 0.8);
+    add('axle', 'metal', disc(hub * 0.31, 0.4, 6), 0, 0, w + 1.9, 0x3a4046);
+    return rotatingGroups();
   },
 };

@@ -21,14 +21,14 @@ interface MaterialSpec {
 
 /** Tier 2 values, tuned once here so no part ever defines its own material. */
 const SPECS: Record<MaterialKey, MaterialSpec> = {
-  pcb: { color: 0x1f4fa8, roughness: 0.55, metalness: 0.05 },
-  metal: { color: 0xa9b0bb, roughness: 0.32, metalness: 0.85 },
-  gold: { color: 0xc9a227, roughness: 0.28, metalness: 0.9 },
-  dark: { color: 0x2a2d33, roughness: 0.8, metalness: 0.1 },
-  plastic: { color: 0xd8dbe0, roughness: 0.65, metalness: 0.0 },
-  rubber: { color: 0x1b1d21, roughness: 0.95, metalness: 0.0 },
+  pcb: { color: 0x0086ae, roughness: 0.4, metalness: 0.05 },
+  metal: { color: 0xf2f6ff, roughness: 0.26, metalness: 0.76 },
+  gold: { color: 0xffbb22, roughness: 0.32, metalness: 0.52 },
+  dark: { color: 0x20242a, roughness: 0.54, metalness: 0.1 },
+  plastic: { color: 0xffffff, roughness: 0.38, metalness: 0.0 },
+  rubber: { color: 0x22242a, roughness: 0.87, metalness: 0.0 },
   mesh: { color: 0x6b7078, roughness: 0.9, metalness: 0.2 },
-  accent: { color: 0xe0603a, roughness: 0.5, metalness: 0.0 },
+  accent: { color: 0xf33422, roughness: 0.34, metalness: 0.0 },
 };
 
 export function createPalette(): Record<MaterialKey, THREE.MeshStandardMaterial> {
@@ -37,6 +37,7 @@ export function createPalette(): Record<MaterialKey, THREE.MeshStandardMaterial>
     const spec = SPECS[key];
     palette[key] = new THREE.MeshStandardMaterial({
       color: spec.color,
+      vertexColors: true,
       roughness: spec.roughness,
       metalness: spec.metalness,
     });

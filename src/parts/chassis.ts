@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import { CircleGeometry, SphereGeometry } from 'three';
+import { assembly, box, disc, mm, plate } from '../geometry/machining';
 import type { MountSurface, PartDef, PartPiece } from './types';
 
 export interface ChassisParams {
@@ -14,24 +15,6 @@ const DEFAULTS: ChassisParams = {
   thickness: 0.003,
   pitch: 0.00254,
 };
-
-/** Rounded rectangle as a Shape. Corner radius is fixed and modest. */
-function plateShape(length: number, width: number): THREE.Shape {
-  const halfL = length / 2;
-  const halfW = width / 2;
-  const r = Math.min(0.008, halfL, halfW);
-  const shape = new THREE.Shape();
-  shape.moveTo(-halfL + r, -halfW);
-  shape.lineTo(halfL - r, -halfW);
-  shape.quadraticCurveTo(halfL, -halfW, halfL, -halfW + r);
-  shape.lineTo(halfL, halfW - r);
-  shape.quadraticCurveTo(halfL, halfW, halfL - r, halfW);
-  shape.lineTo(-halfL + r, halfW);
-  shape.quadraticCurveTo(-halfL, halfW, -halfL, halfW - r);
-  shape.lineTo(-halfL, -halfW + r);
-  shape.quadraticCurveTo(-halfL, -halfW, -halfL + r, -halfW);
-  return shape;
-}
 
 export const AXLE_HEIGHT = 0.014;
 
@@ -66,17 +49,34 @@ export const chassis: PartDef<ChassisParams> = {
   pins: [],
   surfaces: [mountGrid(DEFAULTS)],
   build(params, ctx): PartPiece[] {
-    const bevel = ctx.detail === 'high';
-    const geometry = new THREE.ExtrudeGeometry(plateShape(params.length, params.width), {
-      depth: params.thickness,
-      bevelEnabled: bevel,
-      bevelThickness: 0.0004,
-      bevelSize: 0.0004,
-      // Keep outer silhouette at param size; default bevel expands by bevelSize.
-      bevelOffset: bevel ? -0.0004 : 0,
-      bevelSegments: 1,
-      curveSegments: bevel ? 4 : 1,
-    });
-    return [{ name: 'plate', geometry, material: 'plastic' }];
+    const { pieces, add } = assembly();
+    const l = mm(params.length);
+    const w = mm(params.width);
+    const h = mm(params.thickness);
+    const high = ctx.detail === 'high';
+    const corner = Math.min(10, w * 0.1);
+    add('deck', 'metal', plate(l, w, h, corner, high ? 0.55 : 0), 0, 0, h / 2, 0x485364);
+    add('skirt', 'plastic', plate(l - 3, w - 3, 3.5, corner), 0, 0, -1.75, 0x191e27);
+    add('base', 'metal', plate(l - 6, w - 6, 1, corner), 0, 0, -4, 0x7f8b94);
+
+    // Free rolling front ball supports the nose at the same ground plane as the wheels.
+    const caster = l * 0.32;
+    add('race', 'metal', disc(9, 4), caster, 0, -6, 0x718091);
+    add('caster', 'metal', new SphereGeometry(7, high ? 10 : 6, 5), caster, 0, -11.5);
+
+    if (high) {
+      for (const side of [-1, 1]) {
+        const rail = side * (w / 2 - 9);
+        for (const x of [-l / 2 + 10, l * 0.018, l / 2 - 10]) {
+          add('screw', 'metal', disc(2.6, 1, 6), x, rail, h + 0.5);
+          add('socket', 'plastic', new CircleGeometry(1.3, 6), x, rail, h + 1.05, 0x15191e);
+        }
+        for (let i = 0; i < 6; i++) {
+          const slot = box(l * 0.021, w * 0.118, 0.16).rotateZ(-0.35 * side);
+          add('slot', 'plastic', slot, l * (0.092 + i * 0.044), rail + 1.2 * -side, h, 0x0d131b);
+        }
+      }
+    }
+    return pieces;
   },
 };

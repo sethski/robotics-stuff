@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { assembly, box, disc, mm, plate } from '../geometry/machining';
 import type { PartDef, PartPiece } from './types';
 
 export interface MotorParams {
@@ -31,26 +31,32 @@ export const motor: PartDef<MotorParams> = {
     { id: 'gnd', kind: 'ground' },
   ],
   build(params, ctx): PartPiece[] {
-    const body = new THREE.CylinderGeometry(
-      params.bodyRadius,
-      params.bodyRadius,
-      params.bodyLength,
-      ctx.segments,
-    );
-    body.rotateZ(Math.PI / 2);
-    body.translate(0, 0, params.bodyRadius);
-    const pieces: PartPiece[] = [{ name: 'body', geometry: body, material: 'metal' }];
+    const { pieces, add } = assembly();
+    const length = mm(params.bodyLength);
+    const r = mm(params.bodyRadius);
+    const shaft = mm(params.shaftLength);
+    const high = ctx.detail === 'high';
+    const z = r - 1;
+    const yellow = 0xffb900;
 
-    if (ctx.detail === 'high') {
-      const shaft = new THREE.CylinderGeometry(
-        params.shaftRadius,
-        params.shaftRadius,
-        params.shaftLength,
-        8,
-      );
-      shaft.rotateZ(Math.PI / 2);
-      shaft.translate(params.bodyLength / 2 + params.shaftLength / 2, 0, params.bodyRadius);
-      pieces.push({ name: 'shaft', geometry: shaft, material: 'gold' });
+    add('gearbox', 'plastic', plate(length * 0.7, 19, 2 * z, 2, high ? 1 : 0),
+      length * 0.15, 0, z, yellow);
+    add('motor', 'metal', disc(r * 0.72, length * 0.31, ctx.segments).rotateY(Math.PI / 2),
+      length * -0.35, 0, z);
+    add('shaft', 'metal', disc(mm(params.shaftRadius) * 1.65, shaft, 10).rotateX(-Math.PI / 2),
+      0, 9.5 + shaft / 2, z);
+
+    if (high) {
+      add('cover', 'plastic', plate(length * 0.62, 17, 1.1, 2), length * 0.15, 0, z * 2, 0xffcd20);
+      add('seam', 'plastic', plate(length * 0.705, 19.1, 0.5, 2), length * 0.15, 0, 5, 0xb96908);
+      add('bearing', 'metal', disc(5, 1.5).rotateX(Math.PI / 2), 0, 10, z, 0x666b72);
+      for (const side of [-1, 1]) {
+        add('bolt', 'metal', disc(1.55, 0.8, 6), 7, side * 5.6, z * 2 + 0.7);
+        add('lug', 'metal', box(2.3, 1.4, 5), -length * 0.44, side * 4, z * 1.72, 0xffbb55);
+      }
+      for (const x of [0, 2.4, 4.8]) {
+        add('rib', 'plastic', box(1, 10, 1), x, 0, z * 2 + 0.9, yellow);
+      }
     }
     return pieces;
   },
