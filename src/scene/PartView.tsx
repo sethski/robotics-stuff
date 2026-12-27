@@ -10,6 +10,7 @@ export interface PartViewProps {
   partId: string;
   params?: Record<string, number>;
   detail?: DetailLevel;
+  selected?: boolean;
 }
 
 function footprintBoxSize(partId: string): [number, number, number] {
@@ -20,8 +21,16 @@ function footprintBoxSize(partId: string): [number, number, number] {
   return [cols * GRID_PITCH, rows * GRID_PITCH, 0.01];
 }
 
-export function PartView({ partId, params, detail = 'high' }: PartViewProps) {
-  const palette = useMemo(() => createPalette(), []);
+const standard = createPalette();
+const highlighted = createPalette();
+for (const material of Object.values(highlighted)) {
+  material.emissive.set('#00a879');
+  material.color.multiplyScalar(0.55);
+  material.emissiveIntensity = 1.2;
+}
+
+export function PartView({ partId, params, detail = 'high', selected }: PartViewProps) {
+  const palette = selected ? highlighted : standard;
   const built = useMemo(() => {
     try {
       return { ok: true as const, value: buildPart(getPart(partId), params as never, detail) };
@@ -48,6 +57,7 @@ export function PartView({ partId, params, detail = 'high' }: PartViewProps) {
           key={piece.name}
           geometry={piece.geometry}
           material={palette[piece.material]}
+          renderOrder={partId === 'chassis-2wd' ? -1 : 0}
           castShadow
           receiveShadow
         />

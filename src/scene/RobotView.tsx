@@ -6,7 +6,9 @@ import type { PlacedPart, RobotDesign } from '../design/types';
 import { useDesign } from '../state/DesignContext';
 import { CodeableMark } from './CodeableMark';
 import { MountTargets } from './MountTargets';
-import { SafePartView } from './PartView';
+import { PartView } from './PartView';
+import { PartLOD } from './PartLOD';
+import { isTap } from './interaction';
 import {
   ROBOT_RIDE_HEIGHT_M,
   ROBOT_SPACE_TO_WORLD_QUATERNION,
@@ -16,8 +18,11 @@ export function visibleParts(design: RobotDesign): PlacedPart[] {
   return design.parts.filter(isSceneVisible);
 }
 
-export function RobotView() {
+export function RobotView({ simplified = false }: { simplified?: boolean }) {
   const { design, select, enterCodeFromBoard } = useDesign();
+
+  const selected = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
+  const placing = selected && !isSceneVisible(selected);
 
   return (
     // Part/robot space is Z-up (PRD §7.1a); three.js/drei world is Y-up — see robotSpaceAdapter.
@@ -31,9 +36,9 @@ export function RobotView() {
         const def = getPart(p.partId);
 
         const onClick = (e: ThreeEvent<MouseEvent>) => {
+          if (placing) return;
           e.stopPropagation();
-          if (def.codeable) enterCodeFromBoard(p.instanceId);
-          else select(p.instanceId);
+          if (isTap(e)) select(p.instanceId);
         };
 
         return (
@@ -42,9 +47,17 @@ export function RobotView() {
             position={pos}
             quaternion={quat}
             onClick={onClick}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              if (!placing && def.codeable && isTap(e)) enterCodeFromBoard(p.instanceId);
+            }}
           >
-            <SafePartView partId={p.partId} params={p.params} />
-            {def.codeable && (
+            {simplified ? (
+              <PartView partId={p.partId} params={p.params} selected={p === selected} detail="low" />
+            ) : (
+              <PartLOD partId={p.partId} params={p.params} selected={p === selected} />
+            )}
+            {!simplified && def.codeable && (
               <CodeableMark active partId={p.partId} params={p.params} />
             )}
           </group>

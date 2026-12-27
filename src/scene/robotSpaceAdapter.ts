@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { wheel } from '../parts/wheel';
+import { chassis } from '../parts/chassis';
 
 /**
  * Parts and robot design use Z-up (PRD §7.1a); three.js/drei scenes are Y-up.
@@ -11,4 +12,4 @@ export const ROBOT_SPACE_TO_WORLD_QUATERNION = new THREE.Quaternion().setFromAxi
 );
 
 /** Wheel radius sets ride height so tyre bottoms touch the Y=0 ground after the axis flip. */
-export const ROBOT_RIDE_HEIGHT_M = wheel.defaultParams.radius;
+export const ROBOT_RIDE_HEIGHT_M = wheel.defaultParams.radius - chassis.snaps.find((s) => s.type === 'wheel-shaft')!.position[2];
