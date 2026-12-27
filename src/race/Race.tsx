@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Activity, CircleAlert, Flag, Gauge, Pause, Pencil, Play, RotateCcw,
+  Route, StepForward, Terminal, Timer, Trophy,
+} from 'lucide-react';
+import { useDesign } from '../state/DesignContext';
+import { CELL_CM, STEP_MS } from '../engine/simulation';
+import { Circuit } from './Circuit';
+import { TrackEditor } from './TrackEditor';
+import { loadCourse, makeTrack, saveCourse, STARTER_COURSE, STARTER_TRACK, type Track } from './track';
+import { usePlayback } from './usePlayback';
+import './race.css';
+
+type Props = { source: string; autoRun: boolean };
+
+function Signal({ label, value, max }: { label: string; value?: number; max: number }) {
+  return (
+    <div className="race-signal">
+      {label}
+      <div className="race-bar"><i style={{ width: `${100 * (value ?? 0) / max}%` }} /></div>
+      <span>{value === undefined ? '—' : Math.round(value)}</span>
+    </div>
+  );
+}
+
+function elapsed(ms: number) {
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  return `${pad(ms / 60000)}:${pad(ms / 1000 % 60)}.${pad(ms / 10 % 100)}`;
+}
+
+function Monitor({ playback }: { playback: ReturnType<typeof usePlayback> }) {
+  const { serial, frame, finished, running, failed, issue } = playback;
+  const log = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [serial]);
+  const status = issue ? 'Not ready' : failed ? 'Failed' : finished ? 'Finished'
+    : running ? 'Running' : frame?.elapsedMs ? 'Paused' : 'Ready';
+  const progress = Math.floor(100 * (frame?.progress ?? 0));
+  return (
+    <aside className="race-sidebar" aria-label="Race data">
+      <section className="race-section">
+        <h2>
+          <Timer size={17} />{finished || failed ? 'Race result' : 'Race timer'}
+          <span role="status" className={issue || failed ? 'race-alert' : ''}>{status}</span>
+        </h2>
+        <div className="race-clock">{elapsed(frame?.elapsedMs ?? 0)}</div>
+        <div className="race-progress"><Flag size={14} />Course progress <span>{progress}%</span></div>
+        <div className="race-bar"><i style={{ width: `${progress}%` }} /></div>
+        <div className="race-stats">
+          <span>Collisions <b>{frame?.collisions ?? 0}</b></span>
+          <span>Off track <b>{frame?.offTrack ?? 0}</b></span>
+        </div>
+      </section>
+      <section className="race-section">
+        <h2><Activity size={17} />Telemetry</h2>
+        <Signal label="Left IR" value={frame?.leftIR} max={1023} />
+        <Signal label="Right IR" value={frame?.rightIR} max={1023} />
+        <Signal label="Left PWM" value={frame?.leftPWM} max={255} />
+        <Signal label="Right PWM" value={frame?.rightPWM} max={255} />
+        <div className="race-range">Ultrasonic <span>{frame?.distanceCm ? `${Math.round(frame.distanceCm)} cm` : '—'}</span></div>
+      </section>
+      <section className="race-section race-serial">
+        <h2><Terminal size={17} />Serial monitor</h2>
+        <pre tabIndex={0} ref={log} aria-label="Serial output">{serial || <span>Waiting for serial output…</span>}</pre>
+      </section>
+    </aside>
+  );
+}
+
+interface SessionProps extends Props {
+  track: Track;
+  hasSaved: boolean;
+  pick: (custom: boolean) => void;
+  edit: () => void;
+  warning: string;
+}
+
+function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: SessionProps) {
+  const { design, setMode } = useDesign();
+  const playback = usePlayback(design, source, track, autoRun);
+  const { running, issue, build, failed, finished, reason, frame, speed, setSpeed, step, restart, toggle } = playback;
+  const done = failed || finished;
+  const action = done ? 'Race again' : running ? 'Pause' : frame?.elapsedMs ? 'Resume' : 'Start race';
+  return (
+    <section className="race-lab" aria-label="Race">
+      <div className="race-workspace">
+        <div className="race-toolbar">
+          <Route size={18} />
+          <select aria-label="Track" value={track.name} disabled={running} onChange={e => pick(e.target.value !== STARTER_TRACK.name)}>
+            <option>{STARTER_TRACK.name}</option>
+            {hasSaved && <option>Custom track</option>}
+          </select>
+          <span className="race-scale">{CELL_CM} cm / cell</span>
+          <button disabled={running} className="race-end" onClick={edit}><Pencil />Edit track</button>
+        </div>
+        {warning && <div className="race-notice" role="status">{warning}</div>}
+        <Circuit track={track} pose={frame} />
+        {(issue || failed) && (
+          <div className="race-notice" role="alert">
+            <CircleAlert size={18} />
+            <span><strong>{issue ? 'Not ready' : 'Race failed'}</strong> {issue || reason}</span>
+            <button onClick={() => setMode(build ? 'build' : 'code')}>{build ? 'Open Build' : 'Open Code'}</button>
+          </div>
+        )}
+        {finished && (
+          <div className="race-notice race-success" role="status">
+            <Trophy size={18} />Finished in {elapsed(frame?.elapsedMs ?? 0)}
+          </div>
+        )}
+        <div className="race-toolbar race-controls">
+          <button className="race-primary" onClick={done ? restart : toggle} disabled={!!issue}>
+            {running ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}{action}
+          </button>
+          <button onClick={restart} title="Restart" aria-label="Restart" disabled={!!issue}><RotateCcw /></button>
+          <button onClick={step} title={`Step ${STEP_MS} ms`} aria-label="Step" disabled={running || done || !!issue}>
+            <StepForward /><span>Step</span>
+          </button>
+          <Gauge className="race-end" size={17} />
+          <select aria-label="Playback speed" value={speed} onChange={e => setSpeed(Number(e.target.value))}>
+            {[1, 2, 4].map(n => <option key={n} value={n}>{n}×</option>)}
+          </select>
+        </div>
+      </div>
+      <Monitor playback={playback} />
+    </section>
+  );
+}
+
+export function Race({ source, autoRun }: Props) {
+  const { design } = useDesign();
+  const [selection, setSelection] = useState(loadCourse);
+  const [editing, setEditing] = useState(false);
+  const [warning, setWarning] = useState('');
+  const [start, setStart] = useState(autoRun);
+  const { custom, saved } = selection;
+  const course = custom && saved ? saved : STARTER_COURSE;
+
+  function pick(custom: boolean, next = saved) {
+    if (!next) return;
+    setSelection({ saved: next, custom });
+    setStart(false);
+    setEditing(false);
+    setWarning(saveCourse(next, custom) ? '' : 'Storage unavailable. Changes last until you leave Race.');
+  }
+
+  if (editing) {
+    return <TrackEditor course={course} save={next => pick(true, next)} cancel={() => setEditing(false)} />;
+  }
+  return (
+    <Session key={JSON.stringify([design.parts, source, custom])}
+      source={source} autoRun={start} warning={warning} track={custom ? makeTrack(course) : STARTER_TRACK}
+      hasSaved={!!saved} pick={pick} edit={() => { setStart(false); setEditing(true); }} />
+  );
+}
