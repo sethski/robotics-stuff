@@ -241,3 +241,20 @@ void loop() {
     expect(run(createSimulation(design, fullPower, track))).toMatchObject({ status: 'failed', collisions: 1 });
   });
 });
+
+describe('IR faults', () => {
+  it.each(['left', 'right'] as const)('holds the %s input low during the entire test', (fault) => {
+    const start = () => createSimulation(design, starterSketch(design), STARTER_TRACK, fault);
+    const sim = start();
+    const key = fault === 'left' ? 'leftIR' : 'rightIR';
+    expect(sim.frame[key]).toBe(0);
+    const first = sim.step();
+    expect(first[key]).toBe(0);
+    expect(first.leftPWM === first.rightPWM).toBe(false);
+    const result = run(sim);
+    expect(result[key]).toBe(0);
+    expect(result.status).toBe('failed');
+    expect(run(start())).toEqual(result);
+    expect(run(createSimulation(design, starterSketch(design), STARTER_TRACK)).status).toBe('finished');
+  });
+});
