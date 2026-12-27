@@ -3,9 +3,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDesign, createStarterDesign, newInstanceId, syncInstanceIdCounter } from '../../src/design/createDesign';
-import { loadDesign, mutateAndPersist, parseDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
+import { loadDesign, parseDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
-import { placeOnGrid } from '../../src/design/placement';
 import { getPart } from '../../src/parts/registry';
 import type { PlacedPart } from '../../src/design/types';
 
@@ -23,26 +22,6 @@ describe('persist', () => {
 
   it('returns null when empty', () => {
     expect(loadDesign()).toBeNull();
-  });
-
-  it('mutateAndPersist writes each mutation to localStorage', () => {
-    const chassisId = newInstanceId('c');
-    const batId = newInstanceId('b');
-    const parts: PlacedPart[] = [
-      { instanceId: chassisId, partId: 'chassis-2wd', params: {}, placement: null, pinMap: {} },
-      { instanceId: batId, partId: 'battery-pack', params: {}, placement: null, pinMap: {} },
-    ];
-    let design = { ...createEmptyDesign(), parts };
-    design = mutateAndPersist(design, (d) => placeOnGrid(d, batId, chassisId, 'deck', 10, 10, 0));
-    const loaded = loadDesign();
-    expect(loaded?.parts.find((p) => p.instanceId === batId)?.placement).toEqual({
-      kind: 'grid',
-      hostInstanceId: chassisId,
-      surfaceId: 'deck',
-      col: 10,
-      row: 10,
-      rotationSteps: 0,
-    });
   });
 });
 

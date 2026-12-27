@@ -36,10 +36,7 @@ export function createEmptyDesign(): RobotDesign {
   return { version: 1, parts: [], selectedInstanceId: null };
 }
 
-/**
- * PRD §6 BOM, unplaced. Placement + pin assignment happen in later tasks
- * via `placePart` / `autoAssignPins` so factories stay free of registry coupling.
- */
+/* The starter bill of materials. seedPlacedStarter mounts the parts and assigns pins. */
 export function createStarterDesign(): RobotDesign {
   return {
     version: 1,

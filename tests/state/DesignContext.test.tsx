@@ -47,6 +47,20 @@ describe('DesignProvider', () => {
     expect(loadDesign()).toEqual(createEmptyDesign());
   });
 
+  it('persists manual placement on the deck without an explicit save', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    act(() => {
+      api.addFromPalette('chassis-2wd');
+      api.addFromPalette('battery-pack');
+    });
+    const [host, battery] = api.design.parts;
+    act(() => api.placeGrid(battery.instanceId, host.instanceId, 'deck', 10, 10, 0));
+    expect(loadDesign()?.parts[1].placement).toEqual({
+      kind: 'grid', hostInstanceId: host.instanceId, surfaceId: 'deck', col: 10, row: 10, rotationSteps: 0,
+    });
+  });
+
   it('places and wires the latest selection, and persists undo and redo across batched edits', () => {
     saveDesign(createEmptyDesign());
     mount();
@@ -196,11 +210,38 @@ describe('DesignProvider', () => {
     expect(api.design).toEqual(createEmptyDesign());
     expect(api.error).toMatch(/save/);
     expect(writes).toHaveBeenCalledOnce();
+    expect(api.unsaved).toBe(true);
+    act(() => api.clearError());
+    expect(api.error).toBeNull();
+    expect(api.unsaved).toBe(true);
+    act(() => api.load());
+    expect(api.unsaved).toBe(true);
     act(() => api.undo());
     expect(api.design.parts).toHaveLength(9);
+    expect(api.unsaved).toBe(true);
     vi.restoreAllMocks();
     act(() => api.save());
+    expect(api.unsaved).toBe(false);
     expect(api.error).toBeNull();
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('marks edits saved after restoring the stored design even if writes remain blocked', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    expect(api.unsaved).toBe(false);
+    const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    act(() => api.loadStarter());
+    expect(api.unsaved).toBe(true);
+    act(() => api.load());
+    expect(api.design).toEqual(createEmptyDesign());
+    expect(api.unsaved).toBe(false);
+    expect(writes).toHaveBeenCalledOnce();
+    act(() => api.undo());
+    expect(api.unsaved).toBe(true);
+    writes.mockRestore();
+    act(() => api.addFromPalette('wheel-65'));
+    expect(api.unsaved).toBe(false);
     expect(loadDesign()).toEqual(api.design);
   });
 
