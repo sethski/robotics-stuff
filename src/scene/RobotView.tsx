@@ -1,3 +1,5 @@
+import { useEffect, useMemo } from 'react';
+import { signalGeometry } from './signals';
 import type { ThreeEvent } from '@react-three/fiber';
 import { getPart } from '../parts/registry';
 import { worldPosition, worldQuaternion } from '../design/transforms';
@@ -13,7 +15,19 @@ import {
   ROBOT_SPACE_TO_WORLD_QUATERNION,
 } from './robotSpaceAdapter';
 
-export function RobotView({ simplified = false }: { simplified?: boolean }) {
+function Signals() {
+  const { design } = useDesign();
+  const geometry = useMemo(() => signalGeometry(design), [design]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} raycast={() => null}>
+      <meshStandardMaterial vertexColors roughness={0.4} />
+    </mesh>
+  );
+}
+
+export function RobotView({ simplified = false, signals = false }: { simplified?: boolean; signals?: boolean }) {
   const { design, select, enterCodeFromBoard } = useDesign();
 
   const selected = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
@@ -58,6 +72,7 @@ export function RobotView({ simplified = false }: { simplified?: boolean }) {
           </group>
         );
       })}
+      {signals && <Signals />}
       <MountTargets />
     </group>
   );

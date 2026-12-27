@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { useLayoutEffect, useRef, type ComponentRef } from 'react';
+import { useLayoutEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { ACESFilmicToneMapping, Color } from 'three';
 import WebGL from 'three/addons/capabilities/WebGL.js';
 import { useDesign } from '../state/DesignContext';
@@ -52,7 +52,7 @@ async function vectorRenderer() {
   return renderer;
 }
 
-function VectorStudio({ grid }: { grid: boolean }) {
+function VectorStudio({ grid, signals }: { grid: boolean; signals: boolean }) {
   const { gl, events } = useThree();
   useLayoutEffect(() => {
     const svg = gl.domElement;
@@ -66,12 +66,18 @@ function VectorStudio({ grid }: { grid: boolean }) {
       <ambientLight color="#a9b3c3" />
       <directionalLight position={[2, 3, 2]} />
       {grid && <gridHelper args={[1, 50]} material-color="#cad2da" renderOrder={-2} />}
-      <RobotView simplified />
+      <RobotView simplified signals={signals} />
     </>
   );
 }
 
-export function Viewport({ grid, ...props }: CameraProps & { grid: boolean }) {
+type ViewportProps = CameraProps & {
+  grid: boolean;
+  signals?: boolean;
+  children?: ReactNode;
+};
+
+export function Viewport({ grid, signals = false, children, ...props }: ViewportProps) {
   const { select } = useDesign();
   return (
     <Canvas
@@ -85,11 +91,12 @@ export function Viewport({ grid, ...props }: CameraProps & { grid: boolean }) {
       onPointerMissed={(event) => { if (event.button === 0) select(null); }}
     >
       <CameraRig {...props} />
+      {children}
       {webGLAvailable ? (
         <Studio grid={grid} tier="high">
-          <RobotView />
+          <RobotView signals={signals} />
         </Studio>
-      ) : <VectorStudio grid={grid} />}
+      ) : <VectorStudio grid={grid} signals={signals} />}
     </Canvas>
   );
 }
