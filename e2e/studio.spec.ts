@@ -267,3 +267,32 @@ test('keeps the unsaved alert after transient errors until a successful autosave
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(alert).toHaveCount(0);
 });
+
+test('keeps the entire last saved project if a replacement runs out of space', async ({ page }) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (sessionStorage.getItem('full') && (key === 'roboarena.project.v1' || key === 'roboarena.sketch.v1')) {
+        throw new DOMException('Simulated full storage', 'QuotaExceededError');
+      }
+      return write.call(this, key, value);
+    };
+  });
+  await page.goto('/');
+  await mode(page, 'Code').click();
+  await editor(page).fill('void setup() {} void loop() { delay(1000); }');
+  await page.getByRole('button', { name: /Project options/ }).click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Before reset');
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await page.evaluate(() => sessionStorage.setItem('full', 'true'));
+  await page.getByRole('button', { name: /Project options/ }).click();
+  await page.getByText('New empty project').click();
+  await page.getByRole('button', { name: 'Replace project' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not save');
+  await expect(page.getByText('Start with a chassis')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Robot ready', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Project options, Before reset' })).toBeVisible();
+  await mode(page, 'Code').click();
+  await expect(editor(page)).toContainText('delay(1000)');
+});
