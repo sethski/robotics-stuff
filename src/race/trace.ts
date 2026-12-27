@@ -1,6 +1,6 @@
 import type { SimulationFrame } from '../engine/simulation';
 
-type Sample = Omit<SimulationFrame, 'serial' | 'reason'>;
+export type Sample = Omit<SimulationFrame, 'serial' | 'reason'>;
 
 export class RunTrace {
   private readonly samples: Sample[] = [];
@@ -17,11 +17,15 @@ export class RunTrace {
     return this.samples.length;
   }
 
+  atTick(tick: number) {
+    return this.samples[tick - 1];
+  }
+
   // Redraw only a short window. Walk backwards so a manual step always
   // appears at the right edge, including between decimation intervals.
-  recent() {
+  recent(tick = this.length) {
     const points = [];
-    for (let i = this.length - 1; i >= 0 && points.length <= 100; i -= 2) {
+    for (let i = tick - 1; i >= 0 && points.length <= 100; i -= 2) {
       points.push(this.samples[i]);
     }
     return points;

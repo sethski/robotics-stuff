@@ -119,3 +119,17 @@
   .race-controls select {margin-left:auto}
   .race-controls .race-primary {min-width:100px}
 }
+.race-history {
+  display:flex;align-items:center;gap:12px;padding:7px 18px;
+  border-bottom:1px solid var(--line);background:#14181d;
+}
+.race-history span {font:12px var(--mono);white-space:nowrap;color:var(--muted)}
+.race-history input {flex:1;min-width:0;height:26px;margin:0;cursor:pointer}
+.race-history button {height:30px;font-size:12px}
+.race-history[data-review=true] span,.race-clock[data-review=true] {color:#ffbd62}
+.race-history[data-review=true] input {accent-color:#ffbd62}
+@media (max-width:780px) {
+  .race-history {gap:8px;padding:5px 12px}
+  .race-history span {font-size:11px}
+  .race-history input,.race-history button {height:36px}
+}

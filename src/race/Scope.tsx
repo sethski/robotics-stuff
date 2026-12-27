@@ -1,10 +1,9 @@
-import type { SimulationFrame } from '../engine/simulation';
-import type { RunTrace } from './trace';
+import type { RunTrace, Sample } from './trace';
 
 const y = (value: number) => 67 - value * 64 / 1023;
 
-export function Scope({ trace, frame }: { trace?: RunTrace; frame?: SimulationFrame }) {
-  const points = trace?.recent() ?? [];
+export function Scope({ trace, frame, tick }: { trace?: RunTrace; frame?: Sample; tick?: number }) {
+  const points = trace?.recent(tick) ?? [];
   const path = (key: 'leftIR' | 'rightIR') => points.map((p, i) =>
     `${242 - i * 2.4},${y(p[key]).toFixed(1)}`,
   ).join(' ');
