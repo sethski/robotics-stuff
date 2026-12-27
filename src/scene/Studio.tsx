@@ -1,6 +1,6 @@
 import { ContactShadows, Environment, Grid, Lightformer } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { memo, useLayoutEffect, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useState, type ReactNode } from 'react';
 import type { PlacedPart } from '../design/types';
 import { useDesign } from '../state/DesignContext';
 import type { QualityTier } from './quality';
@@ -12,7 +12,7 @@ interface StudioProps {
 }
 
 // Stable children keep drei from recapturing the reflection map on UI updates.
-const Reflections = memo(function Reflections() {
+const Reflections = memo(function Reflections(_props: { generation: number }) {
   return (
     <Environment frames={1} resolution={128}>
       <Lightformer intensity={3.2} scale={[7, 4]} position={[1, 4, 3]} target={[0, 0, 0]} />
@@ -24,12 +24,12 @@ const Reflections = memo(function Reflections() {
 });
 
 // ContactShadows resets its frame counter on each render. Only rebake for part changes.
-const Shadows = memo(function Shadows({ parts }: { parts: PlacedPart[] }) {
+const Shadows = memo(function Shadows({ parts, generation }: { parts: PlacedPart[]; generation: number }) {
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
     gl.shadowMap.autoUpdate = false;
     gl.shadowMap.needsUpdate = true;
-  }, [gl, parts]);
+  }, [gl, parts, generation]);
 
   return <ContactShadows frames={1} position={[0, -0.0001, 0]} scale={0.38}
     resolution={256} opacity={0.8} blur={3.6} far={0.1} color="#14202c" />;
@@ -37,6 +37,20 @@ const Shadows = memo(function Shadows({ parts }: { parts: PlacedPart[] }) {
 
 export function Studio({ tier, grid = true, children }: StudioProps) {
   const { design } = useDesign();
+  const { gl, invalidate } = useThree();
+  const [generation, setGeneration] = useState(0);
+  // Restoring WebGL loses the contents of the two single-frame render targets.
+  useLayoutEffect(() => {
+    const restore = () => setGeneration((version) => version + 1);
+    gl.domElement.addEventListener('webglcontextrestored', restore);
+    return () => gl.domElement.removeEventListener('webglcontextrestored', restore);
+  }, [gl]);
+
+  // Schedule the redraw after the refreshed lighting has committed.
+  useLayoutEffect(() => {
+    if (generation) invalidate();
+  }, [generation, invalidate]);
+
   return (
     <>
       <hemisphereLight args={['#f0f5ff', '#e3dbd3', 0.85]} />
@@ -46,7 +60,7 @@ export function Studio({ tier, grid = true, children }: StudioProps) {
         shadow-camera-left={-0.15} shadow-camera-right={0.15}
         shadow-camera-top={0.15} shadow-camera-bottom={-0.15} />
       <directionalLight position={[3, 1, -2]} color="#cce5ff" intensity={1.45} />
-      {tier !== 'low' && <Reflections />}
+      {tier !== 'low' && <Reflections generation={generation} />}
       {children}
       {grid && (
         <Grid args={[2, 2]} position={[0, -0.0003, 0]}
@@ -54,7 +68,7 @@ export function Studio({ tier, grid = true, children }: StudioProps) {
           cellColor="#bdc6cf" sectionColor="#b5bfca" fadeDistance={0.6} fadeFrom={0}
           material-toneMapped={false} material-depthWrite={false} />
       )}
-      {tier === 'high' && <Shadows parts={design.parts} />}
+      {tier === 'high' && <Shadows generation={generation} parts={design.parts} />}
     </>
   );
 }
