@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { assembly, box, disc, mm, plate, turned } from '../geometry/machining';
+import { mapBoard } from '../materials/silkscreen';
 import type { PartDef, PartPiece } from './types';
 
 export const ULTRASONIC_TIP = [0, -0.009, 0.020] as const;
@@ -9,24 +11,6 @@ export interface UltrasonicParams {
   boardThickness: number;
   transducerRadius: number;
   holeRadius: number;
-}
-
-function boardShape(params: UltrasonicParams): THREE.Shape {
-  const halfW = params.boardWidth / 2;
-  const halfH = params.boardHeight / 2;
-  const shape = new THREE.Shape();
-  shape.moveTo(-halfW, -halfH);
-  shape.lineTo(halfW, -halfH);
-  shape.lineTo(halfW, halfH);
-  shape.lineTo(-halfW, halfH);
-  shape.closePath();
-
-  for (const x of [-halfW * 0.82, halfW * 0.82]) {
-    const hole = new THREE.Path();
-    hole.absarc(x, 0, params.holeRadius, 0, Math.PI * 2, true);
-    shape.holes.push(hole);
-  }
-  return shape;
 }
 
 export const ultrasonic: PartDef<UltrasonicParams> = {
@@ -50,40 +34,60 @@ export const ultrasonic: PartDef<UltrasonicParams> = {
     { id: 'gnd', kind: 'ground' },
   ],
   build(params, ctx): PartPiece[] {
-    const board = new THREE.ExtrudeGeometry(boardShape(params), {
-      depth: params.boardThickness,
-      bevelEnabled: false,
-      curveSegments: ctx.detail === 'high' ? 8 : 3,
-    });
+    const { pieces, add } = assembly();
+    const w = mm(params.boardWidth);
+    const h = mm(params.boardHeight);
+    const t = mm(params.boardThickness);
+    const r = Math.min(mm(params.transducerRadius), w * 0.205);
+    const high = ctx.detail === 'high';
+    const sides = high ? 32 : 12;
+    const tip = mm(ULTRASONIC_TIP[1]);
+    const z = mm(ULTRASONIC_TIP[2]);
 
-    const pieces: PartPiece[] = [{ name: 'board', geometry: board, material: 'pcb' }];
+    const board = mapBoard(plate(w, h, t, 1.8, high ? 0.2 : 0), 'sonar');
+    add('board', 'pcb', board.rotateX(Math.PI / 2), 0, 4, z);
+    add('base', 'plastic', plate(w - 6, 12, 2, 2), 0, 2, 1, 0x171c24);
+    for (const sign of [-1, 1]) {
+      const x = w * 0.255 * sign;
+      add('post', 'plastic', box(4, 5, z - h / 2), x, 4, (z - h / 2) / 2, 0x171c24);
+      const can = turned([
+        [r * 0.92, tip - 4 + t / 2], [r, tip - 3 + t / 2], [r, -0.7],
+        [r - 0.65, 0], [r * 0.78, 0], [r * 0.74, -0.7], [r * 0.74, -1.3],
+      ], sides).rotateX(Math.PI / 2);
+      add('transducer', 'metal', can, x, tip, z);
+      const diaphragm = new THREE.CircleGeometry(r * 0.75, sides).rotateX(Math.PI / 2);
+      add('grille', 'mesh', diaphragm, x, tip + 1.1, z);
 
-    for (const [index, x] of [-0.012, 0.012].entries()) {
-      const can = new THREE.CylinderGeometry(
-        params.transducerRadius,
-        params.transducerRadius,
-        0.0062,
-        ctx.segments,
-      );
-      can.rotateX(Math.PI / 2);
-      can.translate(x, 0, params.boardThickness + 0.0031);
-      pieces.push({ name: `transducer-${index}`, geometry: can, material: 'metal' });
-
-      // The grille disc is cosmetic — it reads as a flat face at low detail.
-      if (ctx.detail === 'high') {
-        const grille = new THREE.CircleGeometry(params.transducerRadius * 0.9, ctx.segments);
-        grille.translate(x, 0, params.boardThickness + 0.0062);
-        pieces.push({ name: `grille-${index}`, geometry: grille, material: 'mesh' });
+      if (high) {
+        const collar = turned([[r, -1.2], [r + 0.32, -1], [r + 0.32, -0.2], [r, 0]], 20);
+        add('lip', 'metal', collar.rotateX(Math.PI / 2), x, tip + 0.8, z, 0xc6ced6);
+        for (let i = -8; i <= 8; i++) {
+          const offset = i * r * 0.085;
+          const chord = 2 * Math.sqrt((r * 0.74) ** 2 - offset ** 2);
+          for (const angle of [-Math.PI / 4, Math.PI / 4]) {
+            const strand = new THREE.PlaneGeometry(chord, 0.15).translate(0, offset, 0)
+              .rotateZ(angle).rotateX(Math.PI / 2);
+            add('strand', 'metal', strand, x, tip + 1, z, 0x8a9199);
+          }
+        }
+        for (const edge of [-1, 1]) {
+          const mountX = sign * (w / 2 - 2.2);
+          const mountZ = z + edge * (h / 2 - 2.2);
+          add('mount', 'metal', disc(mm(params.holeRadius) + 0.48, t + 0.4, 8)
+            .rotateX(Math.PI / 2), mountX, 4, mountZ, 0xe8b147);
+          add('socket', 'plastic', disc(mm(params.holeRadius), t + 0.5, 8)
+            .rotateX(Math.PI / 2), mountX, 4, mountZ, 0x11131b);
+        }
       }
     }
-
-    // The pin header is cosmetic at distance — millimetre detail on a 45mm board.
-    if (ctx.detail === 'high') {
-      const header = new THREE.BoxGeometry(0.0102, 0.0025, 0.0025);
-      header.translate(0, -params.boardHeight / 2 + 0.0015, params.boardThickness + 0.001);
-      pieces.push({ name: 'header', geometry: header, material: 'gold' });
+    if (high) {
+      add('connector', 'plastic', box(11, 4, 4), 0, 4, 1.8, 0x171c24);
+      for (const x of [-3.81, -1.27, 1.27, 3.81]) {
+        add('pin', 'metal', box(0.85, 0.85, 9), x, 3.45, 7.6, 0xffb43a);
+      }
+      add('crystal', 'metal', plate(4, 7, 2, 1.4, 0.35).rotateX(Math.PI / 2), 0, 2.4, z);
+      add('controller', 'plastic', box(10, 2, 4), 0, 5.6, z, 0x171c24);
     }
-
     return pieces;
   },
 };

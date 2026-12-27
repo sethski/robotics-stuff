@@ -55,7 +55,7 @@ export const chassis: PartDef<ChassisParams> = {
     const h = mm(params.thickness);
     const high = ctx.detail === 'high';
     const corner = Math.min(10, w * 0.1);
-    add('deck', 'metal', plate(l, w, h, corner, high ? 0.55 : 0), 0, 0, h / 2, 0x485364);
+    add('deck', 'dark', plate(l, w, h, corner, high ? 0.55 : 0), 0, 0, h / 2, 0xeff4ff);
     add('skirt', 'plastic', plate(l - 3, w - 3, 3.5, corner), 0, 0, -1.75, 0x191e27);
     add('base', 'metal', plate(l - 6, w - 6, 1, corner), 0, 0, -4, 0x7f8b94);
 

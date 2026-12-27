@@ -1,4 +1,4 @@
-import { Matrix4 } from "three";
+import { Matrix4 } from 'three';
 import { assembly, box, disc, mm, turned } from '../geometry/machining';
 import type { PartDef, PartPiece } from './types';
 
@@ -40,10 +40,10 @@ export const wheel: PartDef<WheelParams> = {
       }
     }
 
-    const yellow = 0xffb600;
+    const yellow = 0xffa600;
     add('rim', 'plastic', turned([
-      [rim - 3, -w + 1], [rim + 0.4, -w + 1], [rim + 0.4, w],
-      [rim - 3, w], [rim - 3, -w + 1],
+      [rim - 3, -w + 1], [rim + 0.4, -w + 1], [rim + 0.2, w + 0.45],
+      [rim - 3, w + 0.45], [rim - 3, -w + 1],
     ], sides), 0, 0, 0, yellow);
     for (let i = 0; i < 6; i++) {
       const spoke = box(rim - hub, 4.5, 2 * w - 6)
