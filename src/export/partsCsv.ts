@@ -61,8 +61,8 @@ export function partsCsv(design: RobotDesign): string {
   }
 
   const rows: (string | number)[][] = [[
-    'Part ID', 'Part', 'Quantity', 'Installed', 'Unplaced', 'Unit mass (g)',
-    'Total mass (g)', 'Installed mass (g)', 'Model parameters (m)', 'Reference', 'Notes',
+    'Part ID', 'Part', 'Quantity', 'Installed', 'Unplaced', 'Modeled unit mass (g)',
+    'Modeled total mass (g)', 'Modeled installed mass (g)', 'Model parameters (m)', 'Reference', 'Notes',
   ]];
   for (const group of groups.values()) {
     rows.push([

@@ -231,6 +231,7 @@ function wiringAdvice(hasMotor: boolean, hasBattery: boolean, unresolved: number
     lines.push(
       'Use a motor driver rated for motor voltage and stall current. Power the motor side from an external motor supply.',
       'Connect the Uno PWM pin to the driver logic input and connect the motor leads to the driver outputs.',
+      'Use the driver manual to set its direction inputs for the intended motor direction.',
       'Connect Uno GND and the supply negative to driver GND as the driver manual specifies.',
       'Dashed traces and motor power labels show virtual assignments. Never connect a motor directly to the Uno.',
     );
@@ -282,7 +283,7 @@ export function wiringSvg(design: RobotDesign): string {
   ${text(LEFT + 27, 132, 'Signal connection', 'quiet')}
   <path d="M203 128h20" fill="none" stroke="${VIRTUAL}" stroke-width="1.8" stroke-dasharray="5 3"/>
   ${text(230, 132, 'Virtual motor connection', 'quiet')}
-  ${text(RIGHT, 132, 'Matching 5V and GND labels identify shared rails.', 'quiet', 'text-anchor="end"')}
+  ${text(RIGHT, 132, 'Solid 5V and GND terminals share the board rails.', 'quiet', 'text-anchor="end"')}
   ${text(LEFT, 172, 'BOARD HEADER', 'kicker')}
   ${text(PART_EDGE, 172, 'COMPONENT TERMINALS', 'kicker')}
   ${boards.length === 1 ? routedTraces(components, activePins) : ''}

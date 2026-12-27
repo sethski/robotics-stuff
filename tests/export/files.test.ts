@@ -72,6 +72,21 @@ describe('wiringSvg', () => {
     expect(svg.querySelector('[data-part-pin]')).toBeNull();
   });
 
+  it('retains invalid and conflicting assignments for diagnosis without drawing their traces', () => {
+    const design = seedPlacedStarter();
+    const motor = design.parts.find((part) => part.partId === 'dc-motor')!;
+    const sensor = design.parts.find((part) => part.partId === 'hc-sr04')!;
+    motor.pinMap.pwm = 'D10';
+    sensor.pinMap.echo = 'D10';
+    sensor.pinMap.vcc = 'D11';
+    const svg = parseSvg(wiringSvg(design));
+
+    expect(svg.querySelectorAll('[data-board-pin="D10"][data-wiring="conflict"]')).toHaveLength(2);
+    expect(svg.querySelector('[data-board-pin="D11"][data-wiring="incompatible"]')?.textContent)
+      .toContain('D11 · Invalid');
+    expect(svg.querySelector('path[data-from="D10"], path[data-from="D11"]')).toBeNull();
+  });
+
   it('escapes instance IDs in text, attributes and routed edges', () => {
     const design = seedPlacedStarter();
     const sensor = design.parts.find((part) => part.partId === 'hc-sr04')!;
