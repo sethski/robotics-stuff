@@ -45,6 +45,20 @@ describe('Arduino Uno sketch', () => {
     expect(board.step(20, {2:0}).outputs).toEqual({5:255, 6:10, 13:255});
   });
 
+  it('resolves setup branches independently of global declarations and function order', () => {
+    const start = compileSketch(`
+      const int pin = 5;
+      int speed = 30;
+      void loop() { analogWrite(pin, speed); }
+      void setup() {
+        if (digitalRead(2)) speed = 60;
+        else speed = 20;
+      }
+    `);
+    expect(start().step(20, {2: 1}).outputs).toEqual({5: 60});
+    expect(start().step(20, {2: 0}).outputs).toEqual({5: 20});
+  });
+
   it('resumes delays in setup and inside branches with new inputs and prior locals', () => {
     const board = compileSketch(`
       void setup() { digitalWrite(5,HIGH); delay(40); }
