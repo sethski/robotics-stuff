@@ -49,12 +49,12 @@ export function parseDesign(text: string): RobotDesign {
       hasChassis = true;
     }
     if (!isRecord(params) || !isRecord(pinMap)) throw new Error('Invalid parameters or wiring.');
+    // Surface extents, footprints and simulator dimensions use the fixed catalogue.
     const defaults = getPart(partId).defaultParams;
-    for (const [key, value] of Object.entries(params)) {
-      if (!Object.hasOwn(defaults, key) || typeof value !== 'number' ||
-          !Number.isFinite(value) || value <= 0 || value > 1) {
-        throw new Error('Invalid part dimensions.');
-      }
+    const keys = Object.keys(params);
+    if (keys.length && (keys.length !== Object.keys(defaults).length ||
+        keys.some((key) => !Object.hasOwn(defaults, key) || defaults[key] !== params[key]))) {
+      throw new Error('Custom part dimensions are unsupported. Use the default dimensions.');
     }
     if (placement !== null) {
       if (!isRecord(placement)) throw new Error('Invalid part placement.');
