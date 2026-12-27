@@ -1,4 +1,5 @@
 import { isBoardPinAvailable, UNO_PINS } from '../design/pins';
+import { worldPosition } from '../design/transforms';
 import type { BoardPinId, RobotDesign } from '../design/types';
 import { getPart } from '../parts/registry';
 
@@ -10,7 +11,9 @@ export function hardware(design: RobotDesign) {
     chassis,
     boards: mounted('uno-r3'),
     batteries: mounted('battery-pack'),
-    motors: mounted('dc-motor'),
+    // +Y is left. Drive polarity follows physical placement after replacement.
+    motors: mounted('dc-motor').sort((a, b) =>
+      worldPosition(design, b.instanceId).y - worldPosition(design, a.instanceId).y),
     wheels: mounted('wheel-65'),
     sensors: mounted('ir-line-pair'),
     sonars: mounted('hc-sr04'),
@@ -45,7 +48,6 @@ export function readiness(design: RobotDesign): string[] {
   return issues;
 }
 
-// Channel order stays stable when a motor is moved on the deck.
 export function robotPins(design: RobotDesign) {
   const { motors, sensors, sonars } = hardware(design);
   return {
