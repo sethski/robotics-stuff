@@ -24,9 +24,9 @@ function footprintBoxSize(partId: string): [number, number, number] {
 const standard = createPalette();
 const highlighted = createPalette();
 for (const material of Object.values(highlighted)) {
-  material.emissive.set('#00a879');
-  material.color.multiplyScalar(0.55);
-  material.emissiveIntensity = 1.2;
+  material.emissive.set('#006353');
+  material.color.multiplyScalar(0.84);
+  material.emissiveIntensity = 1.0;
 }
 
 export function PartView({ partId, params, detail = 'high', selected }: PartViewProps) {
@@ -65,6 +65,3 @@ export function PartView({ partId, params, detail = 'high', selected }: PartView
     </group>
   );
 }
-
-/** Alias for RobotView — build failures render a grey footprint box. */
-export const SafePartView = PartView;
