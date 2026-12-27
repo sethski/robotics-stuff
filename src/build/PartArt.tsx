@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 
 function Gradient({ id, colors, vertical = false }: { id: string; colors: string[]; vertical?: boolean }) {
   return (
@@ -337,7 +337,7 @@ const thumbnails: Record<string, () => React.JSX.Element> = {
   'dc-motor': Motor,
 };
 
-export function PartArt({ partId }: { partId: string }) {
+export const PartArt = memo(function PartArt({ partId }: { partId: string }) {
   const Part = thumbnails[partId];
   const shadow = useId();
   if (!Part) return null;
@@ -353,4 +353,4 @@ export function PartArt({ partId }: { partId: string }) {
       <Part />
     </svg>
   );
-}
+});

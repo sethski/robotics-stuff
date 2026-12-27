@@ -119,3 +119,12 @@
   .race-controls select {margin-left:auto}
   .race-controls .race-primary {min-width:100px}
 }
+
+.race-lab,.race-sidebar {background:linear-gradient(115deg,#2c3036,#202328)}
+.race-lab button,.race-lab select {background:var(--keycap);border-radius:9px;box-shadow:var(--key-edge);border-color:#101318}
+.race-lab .race-primary {background:var(--confirm);border-color:#13191b;box-shadow:var(--confirm-edge)}
+.race-lab button:enabled:active {box-shadow:var(--press);translate:0 1px}
+.race-clock {background:#10181b;box-shadow:var(--well);border:1px solid #101318;border-radius:9px;padding:12px 8px;text-align:center;font-variant-numeric:tabular-nums;color:#84fdd6;text-shadow:0 1px 6px #66edc92b}
+.race-bar,.race-serial pre {box-shadow:var(--well);background-color:#15181e}
+.race-map {margin:0 12px;border-radius:13px;overflow:hidden;box-shadow:inset 0 2px 8px #0f1b2e42,0 0 0 2px #121519}
+.race-bar i {background-image:repeating-linear-gradient(90deg,#0000 0 7px,#11181d91 7px 9px)}

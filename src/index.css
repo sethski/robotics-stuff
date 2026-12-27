@@ -154,3 +154,29 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The key rims and inset tracks share one overhead light. */
+:root {
+  --panel: #202328;
+  --keycap: linear-gradient(180deg,#40454c 0%,#34383e 55%,#30343a 100%);
+  --key-edge: inset 0 1px 0 #ffffff27,inset 0 -1px 0 #16191db3,0 1px 0 #07090b,0 3px 4px #06080b40;
+  --well: inset 0 2px 5px #08090da6,0 1px 0 #ffffff12;
+  --press: inset 0 2px 5px #08090d80,0 1px 0 #ffffff24;
+  --confirm: linear-gradient(180deg,#8afbd6 0%,#63e9bd 46%,#45d7ac 100%);
+  --confirm-edge: inset 0 1px 0 #caffeb,inset 0 -2px 0 #35b08e,0 1px 0 #081815,0 3px 6px #04080763;
+}
+.action,.primary {
+  background: var(--keycap);
+  border:1px solid #101316;
+  border-radius:9px;
+  box-shadow:var(--key-edge);
+  text-shadow:0 1px 1px #080a0c8c;
+}
+.action:enabled:hover {background:linear-gradient(#51565d,#3b434a)}
+.primary,.primary:enabled:hover {
+  background:var(--confirm);
+  text-shadow:0 1px 0 #acffe0;
+  box-shadow:var(--confirm-edge);
+}
+.primary:enabled:hover {filter:brightness(1.07)}
+.action:active:enabled,.primary:active:enabled {box-shadow:var(--press);translate:0 1px;transform:none}

@@ -268,3 +268,46 @@
     border: 0;
   }
 }
+
+.studio-header {
+  position:relative;
+  z-index:2;
+  height:70px;
+  background:linear-gradient(#31353b,#23262b 85%,#202328);
+  border-color:#101217;
+  box-shadow:inset 0 1px 0 #ffffff0f,inset 0 -1px 0 #ffffff0c,0 2px 6px #0002;
+}
+.wordmark {text-shadow:0 1px 2px #07080d}
+.wordmark img {filter:drop-shadow(0 1px 1px #0d1818)}
+.studio-name {box-shadow:inset 1px 0 #ffffff12;border-color:#101318}
+.studio-header nav {
+  height:45px;
+  padding:4px;
+  gap:3px;
+  background:linear-gradient(#111317,#191c21);
+  border:1px solid #111316;
+  box-shadow:var(--well);
+  border-radius:13px;
+}
+.studio-header nav button {
+  border:1px solid transparent;
+  border-radius:9px;
+  font-size:13px;
+  color:#b4bbc4;
+  font-weight:570;
+}
+.studio-header nav button:hover {background:#272b31}
+.studio-header nav [aria-current=page] {
+  background:linear-gradient(#454b50,#30363a);
+  box-shadow:var(--key-edge);
+  border-color:#101316;
+  text-shadow:0 1px 1px #0007;
+  color:#77f8cd;
+}
+.studio-header nav [aria-current=page] svg {filter:drop-shadow(0 0 4px #33eca84d)}
+.studio-modal {background:linear-gradient(#30343b,#202328 60%);border-color:#12151a;box-shadow:inset 0 1px #ffffff29,0 14px 46px #03081159}
+.studio-modal input {box-shadow:var(--well)}
+@media(max-width:880px) {
+  .studio-header {height:104px;grid-template-rows:52px 44px}
+  .studio-header nav {height:42px;max-width:410px;width:100%;justify-self:center}
+}
