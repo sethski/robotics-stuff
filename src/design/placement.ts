@@ -179,7 +179,7 @@ export function listSnapTargets(
   return out;
 }
 
-/** First free mount, or the first open deck rectangle in row order. */
+/** Try a free mount, then scan rows unrotated. Retry with a quarter-turn if needed. */
 export function autoPlacePart(design: RobotDesign, instanceId: string): RobotDesign {
   const part = design.parts.find((p) => p.instanceId === instanceId);
   if (!part) throw new Error('Select a part to place.');

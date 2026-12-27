@@ -47,6 +47,20 @@ describe('DesignProvider', () => {
     expect(loadDesign()).toEqual(createEmptyDesign());
   });
 
+  it('persists manual placement on the deck without an explicit save', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    act(() => {
+      api.addFromPalette('chassis-2wd');
+      api.addFromPalette('battery-pack');
+    });
+    const [host, battery] = api.design.parts;
+    act(() => api.placeGrid(battery.instanceId, host.instanceId, 'deck', 10, 10, 0));
+    expect(loadDesign()?.parts[1].placement).toEqual({
+      kind: 'grid', hostInstanceId: host.instanceId, surfaceId: 'deck', col: 10, row: 10, rotationSteps: 0,
+    });
+  });
+
   it('places and wires the latest selection, and persists undo and redo across batched edits', () => {
     saveDesign(createEmptyDesign());
     mount();

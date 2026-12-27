@@ -126,14 +126,3 @@ export function loadDesign(onError?: (message: string) => void): RobotDesign | n
     return null;
   }
 }
-
-/** Keep edits in memory if the browser has disabled storage or run out of space. */
-export function mutateAndPersist(
-  design: RobotDesign,
-  mutate: (d: RobotDesign) => RobotDesign,
-  onError?: (message: string) => void,
-): RobotDesign {
-  const next = mutate(design);
-  if (!saveDesign(next)) onError?.(SAVE_ERROR);
-  return next;
-}
