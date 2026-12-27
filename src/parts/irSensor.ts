@@ -37,8 +37,10 @@ export const irSensor: PartDef<IrSensorParams> = {
     for (const eye of [LEFT_EYE, RIGHT_EYE]) {
       const x = mm(eye[0]);
       const y = mm(eye[1]);
-      add('detector', 'plastic', plate(8, 3.4, 12, 0.6), x, y, -3, 0x181e22);
-      add('window', 'metal', box(5, 2.6, 1.5), x, y, -9.2, 0x37334a);
+      add('detector', 'plastic', plate(8, 3.4, 18, 0.6), x, y, -6, 0x181e22);
+      // At the default axle height these faces ride 5 mm above the ground.
+      add('emitter', 'metal', box(2.6, 2.6, 1.5), x - 1.7, y, -15.75, 0x9fa3ba);
+      add('receiver', 'metal', box(2.6, 2.6, 1.5), x + 1.7, y, -15.75, 0x37334a);
       add('chip', 'plastic', box(6, 4, 2), x, -4, t + 1, 0x19202a);
       add('indicator', 'accent', disc(1.4, 2, ctx.segments), x, y, 3.7);
       if (ctx.detail === 'high') {

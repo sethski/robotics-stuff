@@ -49,9 +49,9 @@ export const wheel: PartDef<WheelParams> = {
     add('barrel', 'plastic', turned([
       [rim - 3, w + 0.45], [rim - 3, -w + 1],
     ], sides), 0, 0, 0, 0x8e520b);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       const spoke = box(rim - hub, 4.5, 2 * w - 6)
-        .translate((rim + hub) / 2 - 1, 0, 0).rotateZ(i * Math.PI / 3);
+        .translate((rim + hub) / 2 - 1, 0, 0).rotateZ(i * 2 * Math.PI / 5);
       add('spoke', 'plastic', spoke, 0, 0, 0, yellow);
     }
     add('hub', 'plastic', disc(hub, w * 2, high ? 16 : 8), 0, 0, 0, yellow);
