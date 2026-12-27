@@ -14,6 +14,7 @@ interface Editor {
   design: RobotDesign;
   past: RobotDesign[];
   future: RobotDesign[];
+  unsaved: boolean;
   error: string | null;
 }
 
@@ -21,7 +22,12 @@ function initialEditor(): Editor {
   let error: string | null = null;
   const saved = loadDesign((message) => { error = message; });
   if (saved) syncInstanceIdCounter(saved);
-  return { design: saved ?? seedPlacedStarter(), past: [], future: [], error };
+  return { design: saved ?? seedPlacedStarter(), past: [], future: [], unsaved: false, error };
+}
+
+function recordEdit(state: Editor, design: RobotDesign): Editor {
+  if (design === state.design || JSON.stringify(design) === JSON.stringify(state.design)) return state;
+  return { ...state, design, past: [...state.past, state.design].slice(-HISTORY_LIMIT), future: [] };
 }
 
 function selectedPart(design: RobotDesign): PlacedPart {
@@ -75,14 +81,15 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       publish({ ...current.current, error });
     }
 
-    function persist(next: Editor) {
-      publish(saveDesign(next.design) ? next : { ...next, error: SAVE_ERROR });
+    function persist(next: Omit<Editor, 'unsaved'>) {
+      const saved = saveDesign(next.design);
+      publish({ ...next, unsaved: !saved, error: saved ? next.error : SAVE_ERROR });
     }
 
     function commit(mutate: (d: RobotDesign) => RobotDesign, wire = false) {
-      const { design, past } = current.current;
+      const state = current.current;
       try {
-        let next = mutate(design);
+        let next = mutate(state.design);
         let error = null;
         if (wire) {
           next = autoAssignPins(next, selectedPart(next).instanceId);
@@ -91,8 +98,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
             error = 'Some pins remain unassigned. Free a compatible board pin and try again.';
           }
         }
-        if (next === design || JSON.stringify(next) === JSON.stringify(design)) return report(error);
-        persist({ design: next, past: [...past, design].slice(-HISTORY_LIMIT), future: [], error });
+        const edited = recordEdit(state, next);
+        if (edited === state) return report(error);
+        persist({ ...edited, error });
       } catch (cause) {
         report(cause instanceof Error ? cause.message : 'Could not edit the robot.');
       }
@@ -145,8 +153,8 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       load: () => {
         let error = 'No robot has been saved yet.';
         const saved = loadDesign((message) => { error = message; });
-        if (saved) commit(() => restore(saved));
-        else report(error);
+        if (!saved) return report(error);
+        publish({ ...recordEdit(current.current, restore(saved)), unsaved: false, error: null });
       },
       enterCodeFromBoard: (id) => {
         select(id);
@@ -167,7 +175,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         }
       },
       clearError: () => report(null),
-    } satisfies Omit<DesignApi, 'design' | 'mode' | 'canUndo' | 'canRedo' | 'error'>;
+    } satisfies Omit<DesignApi, 'design' | 'mode' | 'canUndo' | 'canRedo' | 'unsaved' | 'error'>;
   }, []);
 
   const value = useMemo<DesignApi>(() => ({
@@ -175,6 +183,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     design: editor.design,
     mode,
     error: editor.error,
+    unsaved: editor.unsaved,
     canUndo: editor.past.length > 0,
     canRedo: editor.future.length > 0,
   }), [commands, editor, mode]);

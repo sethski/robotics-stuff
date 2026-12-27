@@ -210,11 +210,38 @@ describe('DesignProvider', () => {
     expect(api.design).toEqual(createEmptyDesign());
     expect(api.error).toMatch(/save/);
     expect(writes).toHaveBeenCalledOnce();
+    expect(api.unsaved).toBe(true);
+    act(() => api.clearError());
+    expect(api.error).toBeNull();
+    expect(api.unsaved).toBe(true);
+    act(() => api.load());
+    expect(api.unsaved).toBe(true);
     act(() => api.undo());
     expect(api.design.parts).toHaveLength(9);
+    expect(api.unsaved).toBe(true);
     vi.restoreAllMocks();
     act(() => api.save());
+    expect(api.unsaved).toBe(false);
     expect(api.error).toBeNull();
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('marks edits saved after restoring the stored design even if writes remain blocked', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    expect(api.unsaved).toBe(false);
+    const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    act(() => api.loadStarter());
+    expect(api.unsaved).toBe(true);
+    act(() => api.load());
+    expect(api.design).toEqual(createEmptyDesign());
+    expect(api.unsaved).toBe(false);
+    expect(writes).toHaveBeenCalledOnce();
+    act(() => api.undo());
+    expect(api.unsaved).toBe(true);
+    writes.mockRestore();
+    act(() => api.addFromPalette('wheel-65'));
+    expect(api.unsaved).toBe(false);
     expect(loadDesign()).toEqual(api.design);
   });
 

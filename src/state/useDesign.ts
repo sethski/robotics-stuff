@@ -39,6 +39,7 @@ export interface DesignApi {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  unsaved: boolean;
   error: string | null;
   clearError: () => void;
 }
