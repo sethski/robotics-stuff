@@ -5,6 +5,7 @@ import {
   ROBOT_SPACE_TO_WORLD_QUATERNION,
 } from '../../src/scene/robotSpaceAdapter';
 import { wheel } from '../../src/parts/wheel';
+import { chassis } from '../../src/parts/chassis';
 
 describe('robotSpaceAdapter', () => {
   it('maps part-space +Z onto world +Y', () => {
@@ -12,7 +13,9 @@ describe('robotSpaceAdapter', () => {
     expect(partUp.distanceTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(1e-6);
   });
 
-  it('derives ride height from the default wheel radius', () => {
-    expect(ROBOT_RIDE_HEIGHT_M).toBe(wheel.defaultParams.radius);
+  it('grounds every tyre at its snap elevation', () => {
+    for (const snap of chassis.snaps.filter(s => s.type === 'wheel-shaft')) {
+      expect(ROBOT_RIDE_HEIGHT_M + snap.position[2]).toBeCloseTo(wheel.defaultParams.radius);
+    }
   });
 });

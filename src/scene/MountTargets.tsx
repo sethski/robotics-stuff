@@ -1,4 +1,5 @@
-import type { ThreeEvent } from '@react-three/fiber';
+import { useLayoutEffect, useRef } from 'react';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { canPlaceGrid, listSnapTargets } from '../design/placement';
 import { worldPosition, worldQuaternion } from '../design/transforms';
@@ -6,8 +7,42 @@ import type { RobotDesign } from '../design/types';
 import type { MountSurface } from '../parts/types';
 import { getPart } from '../parts/registry';
 import { useDesign } from '../state/DesignContext';
+import { centeredCell, invalidDrop, isTap } from './interaction';
 
-const SNAP_RADIUS = 0.02;
+const SNAP_RADIUS = 0.014;
+
+// Palette drags begin outside the canvas. Raycast the same targets a tap uses.
+function DropTargets({ children }: { children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  const { camera, gl } = useThree();
+
+  useLayoutEffect(() => {
+    function onDrop(event: Event) {
+      if (!group.current) return;
+      const { clientX, clientY } = (event as CustomEvent<PointerEvent>).detail;
+      const bounds = gl.domElement.getBoundingClientRect();
+      const point = new THREE.Vector2(
+        2 * (clientX - bounds.left) / bounds.width - 1,
+        1 - 2 * (clientY - bounds.top) / bounds.height,
+      );
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(point, camera);
+      group.current.updateWorldMatrix(true, true);
+      const [hit] = ray.intersectObject(group.current);
+      if (hit) hit.object.userData.place(hit);
+      else invalidDrop('Drop the part on a highlighted mount.');
+    }
+    window.addEventListener('robo-drop', onDrop);
+    return () => window.removeEventListener('robo-drop', onDrop);
+  }, [camera, gl]);
+
+  function onClick(e: ThreeEvent<MouseEvent>) {
+    e.stopPropagation();
+    if (isTap(e)) e.object.userData.place(e);
+  }
+
+  return <group ref={group} onClick={onClick}>{children}</group>;
+}
 
 export function hostSnapWorldPosition(
   design: RobotDesign,
@@ -61,25 +96,28 @@ function DeckPlane({
   const centerY = surface.origin[1] + ((surface.rows - 1) * surface.pitch) / 2;
   const z = surface.origin[2] + 0.0005;
 
-  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    const hostGroup = e.eventObject.parent;
+  const part = design.parts.find((p) => p.instanceId === instanceId)!;
+  function place(hit: THREE.Intersection) {
+    const hostGroup = hit.object.parent;
     if (!hostGroup) return;
-    const hitLocal = hostGroup.worldToLocal(e.point.clone());
-    const { col, row } = gridCellFromWorldPoint(hitLocal, surface);
+    const hitLocal = hostGroup.worldToLocal(hit.point.clone());
+    const { col, row } = centeredCell(hitLocal, surface, getPart(part.partId).footprint);
     if (canPlaceGrid(design, instanceId, hostInstanceId, surfaceId, col, row, 0)) {
       onPlace(hostInstanceId, surfaceId, col, row);
+    } else {
+      invalidDrop('The part needs more space. Try an open area on the deck.');
     }
-  };
+  }
 
   return (
     <group position={hostPos} quaternion={hostQuat}>
-      <mesh position={[centerX, centerY, z]} onPointerDown={onPointerDown}>
+      <mesh position={[centerX, centerY, z]} userData={{ place }}>
         <planeGeometry args={[width, height]} />
         <meshBasicMaterial
-          color="#4a90d9"
+          color="#45ecb4"
+          toneMapped={false}
           transparent
-          opacity={0.18}
+          opacity={0.37}
           depthWrite={false}
           side={THREE.DoubleSide}
         />
@@ -94,7 +132,7 @@ export function MountTargets() {
   if (!instanceId) return null;
 
   const selected = design.parts.find((p) => p.instanceId === instanceId);
-  if (!selected || selected.placement !== null) return null;
+  if (!selected || selected.placement !== null || selected.partId === 'chassis-2wd') return null;
 
   const snapTargets = listSnapTargets(design, instanceId);
   const fp = getPart(selected.partId).footprint;
@@ -120,20 +158,19 @@ export function MountTargets() {
   }
 
   return (
-    <group>
+    <DropTargets>
       {snapTargets.map((t) => {
         const pos = hostSnapWorldPosition(design, t.hostInstanceId, t.hostSnapId);
         return (
           <mesh
             key={`${t.hostInstanceId}:${t.hostSnapId}:${t.partSnapId}`}
             position={pos}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              placeSnap(instanceId, t.hostInstanceId, t.hostSnapId, t.partSnapId);
+            userData={{
+              place: () => placeSnap(instanceId, t.hostInstanceId, t.hostSnapId, t.partSnapId),
             }}
           >
             <sphereGeometry args={[SNAP_RADIUS, 16, 16]} />
-            <meshBasicMaterial color="#5fd38d" transparent opacity={0.75} />
+            <meshBasicMaterial color="#45ecb4" toneMapped={false} transparent opacity={0.8} />
           </mesh>
         );
       })}
@@ -148,6 +185,6 @@ export function MountTargets() {
           onPlace={(h, s, col, row) => placeGrid(instanceId, h, s, col, row, 0)}
         />
       ))}
-    </group>
+    </DropTargets>
   );
 }
