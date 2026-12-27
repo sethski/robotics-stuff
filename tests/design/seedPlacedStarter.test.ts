@@ -1,3 +1,7 @@
+import { Box3, Vector3 } from 'three';
+import { worldMatrix, worldPosition, worldQuaternion } from '../../src/design/transforms';
+import { buildPart } from '../../src/geometry/buildPart';
+import { getPart } from '../../src/parts/registry';
 import { describe, expect, it } from 'vitest';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 
@@ -18,8 +22,6 @@ describe('seedPlacedStarter', () => {
   });
 });
 
-import { Vector3 } from 'three';
-import { worldPosition, worldQuaternion } from '../../src/design/transforms';
 
 it('pairs outward facing motors and wheels on the rear axle and aims the sensors forward', () => {
   const d = seedPlacedStarter();
@@ -39,5 +41,27 @@ it('pairs outward facing motors and wheels on the rear axle and aims the sensors
     const forward = new Vector3(0, -1, 0).applyQuaternion(worldQuaternion(d, sensor.instanceId));
     expect(forward.x).toBeCloseTo(1);
     expect(worldPosition(d, sensor.instanceId).x).toBeGreaterThan(0.05);
+  }
+});
+it('keeps the assembled deck components clear of one another at both detail levels', () => {
+  const d = seedPlacedStarter();
+  const deck = d.parts.filter(p => p.placement?.kind === 'grid');
+  for (const detail of ['high', 'low'] as const) {
+    const bounds = deck.map(part => {
+      const box = new Box3();
+      const { pieces } = buildPart(getPart(part.partId), undefined, detail);
+      for (const { geometry } of pieces) {
+        geometry.computeBoundingBox();
+        box.union(geometry.boundingBox!);
+        expect(geometry.attributes.color.count).toEqual(geometry.attributes.position.count);
+      }
+      return box.applyMatrix4(worldMatrix(d, part.instanceId));
+    });
+    bounds.forEach((box, i) => {
+      for (let j = i + 1; j < bounds.length; j++) {
+        const pair = [deck[i].partId, deck[j].partId].join(' and ');
+        expect(box.intersectsBox(bounds[j]), pair).toBe(false);
+      }
+    });
   }
 });

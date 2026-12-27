@@ -43,8 +43,12 @@ export const wheel: PartDef<WheelParams> = {
     const yellow = 0xffa600;
     add('rim', 'plastic', turned([
       [rim - 3, -w + 1], [rim + 0.4, -w + 1], [rim + 0.2, w + 0.45],
-      [rim - 3, w + 0.45], [rim - 3, -w + 1],
+      [rim - 3, w + 0.45],
     ], sides), 0, 0, 0, yellow);
+    // Darker moulding inside the rim keeps the spoke gaps readable when lit from above.
+    add('barrel', 'plastic', turned([
+      [rim - 3, w + 0.45], [rim - 3, -w + 1],
+    ], sides), 0, 0, 0, 0x8e520b);
     for (let i = 0; i < 6; i++) {
       const spoke = box(rim - hub, 4.5, 2 * w - 6)
         .translate((rim + hub) / 2 - 1, 0, 0).rotateZ(i * Math.PI / 3);
