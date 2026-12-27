@@ -25,7 +25,12 @@ describe('virtual signal overlay', () => {
     expect(after.curve.getPoint(1).distanceTo(before.curve.getPoint(1))).toBeLessThan(1e-9);
     const board = design.parts.find((p) => p.partId === 'uno-r3')!;
     const local = worldMatrix(design, board.instanceId).invert();
-    expect(after.curve.getPoint(0).applyMatrix4(local).x).toBeCloseTo(-0.01042, 6);
+    expect(after.curve.getPoint(0).applyMatrix4(local).x).toBeCloseTo(-0.005334, 6);
+    expect(before.curve.getPoint(0).applyMatrix4(local).x).toBeCloseTo(0.02413, 6);
+    const analog = signalRoutes(design).find(p => p.pin === 'A0')!;
+    const socket = analog.curve.getPoint(0).applyMatrix4(local);
+    expect(socket.x).toBeCloseTo(0.01651, 6);
+    expect(socket.y).toBeCloseTo(-0.02413, 6);
   });
 
   it('removes routes if either end is unplugged or missing', () => {

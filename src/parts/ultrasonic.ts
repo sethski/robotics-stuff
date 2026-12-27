@@ -84,8 +84,9 @@ export const ultrasonic: PartDef<UltrasonicParams> = {
       add('connector', 'plastic', box(11, 4, 4), 0, 4, 1.8, 0x171c24);
       for (const x of [-3.81, -1.27, 1.27, 3.81]) {
         add('pin', 'metal', box(0.85, 0.85, 9), x, 3.45, 7.6, 0xffb43a);
+        add('solder', 'metal', disc(0.85, 0.9, 8).rotateX(Math.PI / 2), x, 3, z - h / 2 + 1.8);
       }
-      add('crystal', 'metal', plate(4, 7, 2, 1.4, 0.35).rotateX(Math.PI / 2), 0, 2.4, z);
+      add('crystal', 'metal', plate(7, 4, 2, 1.4, 0.35).rotateX(Math.PI / 2), 0, 5.6, z + 5);
       add('controller', 'plastic', box(10, 2, 4), 0, 5.6, z, 0x171c24);
     }
     return pieces;

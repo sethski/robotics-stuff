@@ -43,8 +43,8 @@ export const motor: PartDef<MotorParams> = {
       length * 0.15, 0, z, yellow);
     add('motor', 'metal', disc(r * 0.72, length * 0.25, ctx.segments).rotateY(Math.PI / 2),
       length * -0.32, 0, z);
-    add('shaft', 'metal', disc(mm(params.shaftRadius) * 1.65, shaft, 10).rotateX(-Math.PI / 2),
-      0, 9.5 + shaft / 2, z);
+    add('shaft', 'plastic', disc(mm(params.shaftRadius) * 1.65, shaft, 10).rotateX(-Math.PI / 2),
+      0, 9.5 + shaft / 2, z, 0xf1ede2);
 
     if (high) {
       const end = -length * 0.395;
