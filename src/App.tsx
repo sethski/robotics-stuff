@@ -3,6 +3,7 @@ import { DesignProvider, useDesign } from './state/DesignContext';
 import { AppShell } from './shell/AppShell';
 import { BuildHud } from './build/BuildHud';
 import { readSketch, saveSketch, type Sketch } from './shell/project';
+import { useScenario } from './race/useScenario';
 import { starterSketch } from './engine/simulationHardware';
 
 const Editor = lazy(() => import('./code/CodeEditor').then((m) => ({ default: m.CodeEditor })));
@@ -10,6 +11,7 @@ const Race = lazy(() => import('./race/Race').then((m) => ({ default: m.Race }))
 
 function Studio() {
   const { mode, setMode, design } = useDesign();
+  const scenario = useScenario();
   const [sketch, setSketch] = useState(readSketch);
   const [storageFailed, setStorageFailed] = useState(false);
   const [autoRun, setAutoRun] = useState(false);
@@ -26,6 +28,7 @@ function Studio() {
   }
   return (
     <AppShell
+      scenario={scenario}
       sketch={sketch}
       source={source}
       update={update}
@@ -52,7 +55,7 @@ function Studio() {
             onChange={(text) => update({ ...sketch, source: text === starter ? null : text })}
           />
         )}
-        {mode === 'race' && <Race source={source} autoRun={autoRun} />}
+        {mode === 'race' && <Race scenario={scenario} source={source} autoRun={autoRun} />}
       </Suspense>
     </AppShell>
   );

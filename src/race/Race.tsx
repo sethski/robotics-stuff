@@ -6,10 +6,11 @@ import {
 import { download } from '../shell/project';
 import { Scope } from './Scope';
 import { useDesign } from '../state/DesignContext';
-import { CELL_CM, STEP_MS } from '../engine/simulation';
+import { CELL_CM, STEP_MS, type SensorFault } from '../engine/simulation';
 import { Circuit } from './Circuit';
 import { TrackEditor } from './TrackEditor';
-import { loadCourse, makeTrack, saveCourse, STARTER_COURSE, STARTER_TRACK, type Track } from './track';
+import type { Scenario } from './useScenario';
+import { makeTrack, STARTER_COURSE, STARTER_TRACK, type Track } from './track';
 import type { Sample } from './trace';
 import { usePlayback } from './usePlayback';
 import './race.css';
@@ -87,12 +88,13 @@ interface SessionProps extends Props {
   hasSaved: boolean;
   pick: (custom: boolean) => void;
   edit: () => void;
-  warning: string;
+  fault: SensorFault;
+  setFault: (next: SensorFault) => void;
 }
 
-function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: SessionProps) {
+function Session({ source, autoRun, track, hasSaved, pick, edit, fault, setFault }: SessionProps) {
   const { design, setMode } = useDesign();
-  const playback = usePlayback(design, source, track, autoRun);
+  const playback = usePlayback(design, source, track, autoRun, fault);
   const { running, issue, build, failed, finished, reason, frame, speed, setSpeed, step, restart, toggle } = playback;
   // Review never mutates the simulator. Resume continues at the latest tick.
   const [initial] = useState(frame);
@@ -101,6 +103,10 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
   const reviewing = tick !== undefined;
   const view = reviewing ? (tick === 0 ? initial : playback.trace?.atTick(tick)) : frame;
   const done = failed || finished;
+  const hint = fault !== 'none' ? 'Clear the sensor fault to compare runs.'
+    : reason === 'Wall collision' ? 'Check the turn or move the wall.'
+    : reason === 'Line lost' ? 'Check sensor placement or lower SPEED.'
+    : reason === 'Time limit reached' ? 'Check both motor outputs and pin assignments.' : '';
 
   function seek(next: number) {
     setTick(next < latest ? next : undefined);
@@ -122,14 +128,22 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
             {hasSaved && <option>Custom track</option>}
           </select>
           <span className="race-scale">{CELL_CM} cm / cell</span>
-          <button disabled={running} className="race-end" onClick={edit}><Pencil />Edit track</button>
+          <select className="race-end race-fault" aria-label="Sensor fault" value={fault}
+            title="Hold one infrared input at zero for the entire race" disabled={running}
+            data-fault={fault !== 'none'} onChange={e => setFault(e.target.value as SensorFault)}>
+            <option value="none">No faults</option>
+            <option value="left">Left IR stuck</option>
+            <option value="right">Right IR stuck</option>
+          </select>
+          <button disabled={running} aria-label="Edit track" className="edit-course" onClick={edit}><Pencil /><span>Edit track</span></button>
         </div>
-        {warning && <div className="race-notice" role="status">{warning}</div>}
         <Circuit track={track} pose={view} />
         {(issue || failed) && (
           <div className="race-notice" role="alert">
             <CircleAlert size={18} />
-            <span><strong>{issue ? 'Not ready' : 'Race failed'}</strong> {issue || reason}</span>
+            <span><strong>{issue ? 'Not ready' : 'Race failed'}</strong> {issue || reason}
+              {failed && hint && <small>{hint}</small>}
+            </span>
             <button onClick={() => setMode(build ? 'build' : 'code')}>{build ? 'Open Build' : 'Open Code'}</button>
           </div>
         )}
@@ -167,29 +181,28 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
   );
 }
 
-export function Race({ source, autoRun }: Props) {
+export function Race({ source, autoRun, scenario }: Props & { scenario: Scenario }) {
   const { design } = useDesign();
-  const [selection, setSelection] = useState(loadCourse);
+  const { selection, change } = scenario;
   const [editing, setEditing] = useState(false);
-  const [warning, setWarning] = useState('');
   const [start, setStart] = useState(autoRun);
-  const { custom, saved } = selection;
+  const { custom, saved, fault = 'none' } = selection;
   const course = custom && saved ? saved : STARTER_COURSE;
 
   function pick(custom: boolean, next = saved) {
     if (!next) return;
-    setSelection({ saved: next, custom });
+    change({ saved: next, custom, fault });
     setStart(false);
     setEditing(false);
-    setWarning(saveCourse(next, custom) ? '' : 'Storage unavailable. Changes last until you leave Race.');
   }
 
   if (editing) {
     return <TrackEditor course={course} save={next => pick(true, next)} cancel={() => setEditing(false)} />;
   }
   return (
-    <Session key={JSON.stringify([design.parts, source, custom])}
-      source={source} autoRun={start} warning={warning} track={custom ? makeTrack(course) : STARTER_TRACK}
+    <Session key={JSON.stringify([design.parts, source, custom, fault])}
+      source={source} autoRun={start} fault={fault}
+      setFault={next => { setStart(false); change({ ...selection, fault: next }); }} track={custom ? makeTrack(course) : STARTER_TRACK}
       hasSaved={!!saved} pick={pick} edit={() => { setStart(false); setEditing(true); }} />
   );
 }

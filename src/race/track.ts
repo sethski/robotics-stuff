@@ -1,3 +1,5 @@
+import type { SensorFault } from '../engine/simulation';
+
 export interface Point { x: number; y: number }
 
 export interface Track {
@@ -114,25 +116,38 @@ export function edit(course: Course, tool: Tool, p: Point): Course {
 
 const STORAGE_KEY = 'roboarena.track.v1';
 
-export function loadCourse(): { saved?: Course; custom: boolean } {
-  try {
-    const { saved, custom } = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    if (Array.isArray(saved?.cells) && saved.cells.length >= 2 && Array.isArray(saved.walls)
-        && saved.cells.length + saved.walls.length <= WIDTH * HEIGHT) {
-      const points = [...saved.cells, ...saved.walls];
-      if (points.every(inGrid) && new Set(points.map(p => p.y * WIDTH + p.x)).size === points.length) {
-        return { saved, custom: custom === true };
-      }
+export type TrackSelection = { saved?: Course; custom: boolean; fault?: SensorFault };
+
+export function parseCourse(value: unknown): Course {
+  const saved = value as Partial<Course> | null;
+  if (Array.isArray(saved?.cells) && saved.cells.length >= 2 && Array.isArray(saved.walls)
+      && saved.cells.length + saved.walls.length <= WIDTH * HEIGHT) {
+    const points = [...saved.cells, ...saved.walls];
+    if (points.every(inGrid) && new Set(points.map(p => p.y * WIDTH + p.x)).size === points.length) {
+      const cell = ({ x, y }: Point) => ({ x, y });
+      return { cells: saved.cells.map(cell), walls: saved.walls.map(cell) };
     }
-  } catch {
-    // Private browsing or a malformed save must not prevent a race.
   }
-  return { custom: false };
+  throw new Error('Invalid track. Check for duplicate or out-of-range cells.');
 }
 
-export function saveCourse(saved: Course, custom: boolean) {
+export function loadCourse(): TrackSelection {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ saved, custom }));
+    const { saved, custom, fault } = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    return {
+      saved: saved ? parseCourse(saved) : undefined,
+      custom: !!saved && custom === true,
+      fault: fault === 'left' || fault === 'right' ? fault : undefined,
+    };
+  } catch {
+    // Private browsing or a malformed save must not prevent a race.
+    return { custom: false };
+  }
+}
+
+export function saveCourse(saved: Course | undefined, custom: boolean, fault?: SensorFault) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ saved, custom, fault }));
     return true;
   } catch {
     return false;

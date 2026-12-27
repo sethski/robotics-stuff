@@ -142,3 +142,13 @@
   .race-history span {font-size:11px}
   .race-history input,.race-history button {height:36px}
 }
+.race-notice small {display:block; font:inherit; font-size:12px; margin-top:3px}
+.race-fault[data-fault=true] {color:#ffbd62}
+@media (max-width:950px) {
+  .race-scale { display:none }
+}
+@media (max-width:490px) {
+  .race-toolbar:has(.race-fault) > svg, .edit-course span { display:none }
+  .race-lab .race-fault {margin-left:auto}
+  .race-toolbar:has(.race-fault) select {max-width:calc(50% - 27px); font-size:12px;padding:0 4px}
+}

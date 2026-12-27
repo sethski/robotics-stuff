@@ -22,7 +22,8 @@ import { seedPlacedStarter } from '../design/seedPlacedStarter';
 import { createEmptyDesign } from '../design/createDesign';
 import { useDesign } from '../state/DesignContext';
 import type { AppMode } from '../design/types';
-import { download, initialSketch, parseProject, type Sketch } from './project';
+import { download, initialSketch, parseProject, serializeProject, type Sketch } from './project';
+import type { Scenario } from '../race/useScenario';
 import './shell.css';
 
 const modes = [
@@ -32,6 +33,7 @@ const modes = [
 ] as const;
 
 interface ShellProps {
+  scenario: Scenario;
   sketch: Sketch;
   source: string;
   storageFailed: boolean;
@@ -72,6 +74,7 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
 }
 
 export function AppShell({
+  scenario,
   sketch,
   source,
   update,
@@ -106,11 +109,15 @@ export function AppShell({
     try {
       if (file.size > 2 * 1024 * 1024) throw new Error('Choose a project under 2 MB.');
       const project = parseProject(await file.text());
-      if (!window.confirm('Replace this robot and its sketch with the imported project?')) return;
+      const contents = project.scenario?.custom
+        ? 'robot, sketch and saved custom track'
+        : 'robot and sketch';
+      if (!window.confirm('Replace the current ' + contents + ' with the imported project?')) return;
       if (!openProject(project.design)) {
         close();
         return;
       }
+      scenario.open(project.scenario);
       update(project.sketch);
       navigate('build');
       close();
@@ -128,7 +135,7 @@ export function AppShell({
       if (kind === 'project')
         download(
           basename + '.json',
-          JSON.stringify({ format: 'roboarena-1', design, sketch }, null, 2),
+          serializeProject(design, sketch, scenario.selection),
           'application/json',
         );
       else if (kind === 'ino') download(basename + '.ino', source, 'text/plain');
@@ -204,7 +211,7 @@ export function AppShell({
         </div>
       </header>
       <main className="studio-main">{children}</main>
-      {(notice || error || storageFailed || unsaved) && (
+      {(notice || error || storageFailed || unsaved || scenario.unsaved) && (
         <div role="alert" className="studio-alert">
           <TriangleAlert size={18} />
           {notice || error || 'Unsaved changes. Export your project before leaving.'}
@@ -246,8 +253,8 @@ export function AppShell({
             </button>
           </form>
           <p>
-            Changes save in this browser. Export a project to keep a separate copy of your robot and
-            sketch.
+            Changes save in this browser. Export a project to keep your robot, sketch and active race
+            settings.
           </p>
           <button className="studio-option" onClick={() => setPanel('new')}>
             <Plus />
@@ -301,6 +308,7 @@ export function AppShell({
                   if (!openProject(createEmptyDesign())) return;
                   update({ name: 'Untitled robot', source: null });
                 }
+                scenario.open();
                 navigate('build');
                 close();
               }}
@@ -314,7 +322,7 @@ export function AppShell({
         <Modal title="Export files" close={close}>
           <button className="studio-option" onClick={() => exportFile('project')}>
             <FileJson />
-            Robot and sketch <code>.json</code>
+            Robot and sketch + race settings <code>.json</code>
           </button>
           <button className="studio-option" onClick={() => exportFile('ino')}>
             <FileCode2 />
@@ -349,8 +357,8 @@ export function AppShell({
           <h3>3. Test your changes</h3>
           <p>
             Run the sketch. In Race, pause and step through the sensor readings or edit the track to try
-            a sharper turn. The simulation approximates motion and timing. Test on hardware before
-            relying on a result.
+            a sharper turn. Try a stuck IR sensor and rewind to the first steering correction. The
+            simulation approximates motion and timing. Test on hardware before relying on a result.
           </p>
           <footer>
             <button className="primary" onClick={close}>

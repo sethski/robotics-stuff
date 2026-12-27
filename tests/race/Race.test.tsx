@@ -8,6 +8,7 @@ import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { starterSketch } from '../../src/engine/simulation';
 import * as project from '../../src/shell/project';
 import { Race } from '../../src/race/Race';
+import { useScenario } from '../../src/race/useScenario';
 import { loadCourse } from '../../src/race/track';
 import { DesignProvider } from '../../src/state/DesignContext';
 
@@ -31,7 +32,10 @@ afterEach(() => {
 
 function render(autoRun = false, design = seedPlacedStarter(), source = starterSketch(design)) {
   saveDesign(design);
-  act(() => root.render(<DesignProvider><Race source={source} autoRun={autoRun} /></DesignProvider>));
+  function Harness() {
+    return <Race source={source} autoRun={autoRun} scenario={useScenario()} />;
+  }
+  act(() => root.render(<DesignProvider><Harness /></DesignProvider>));
 }
 
 function button(label: string) {
