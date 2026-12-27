@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RobotDesign } from '../design/types';
 import { STEP_MS, createSimulation, readiness } from '../engine/simulation';
+import { RunTrace } from './trace';
 import type { Track } from './track';
 
 function describe(error: unknown) {
@@ -12,14 +13,14 @@ function prepare(design: RobotDesign, source: string, track: Track) {
   const issues = readiness(design);
   if (issues.length) return { issue: issues.join(' '), build: true };
   try {
-    return { sim: createSimulation(design, source, track) };
+    return { sim: createSimulation(design, source, track), trace: new RunTrace() };
   } catch (error) {
     return { issue: describe(error), build: false };
   }
 }
 
 export function usePlayback(design: RobotDesign, source: string, track: Track, autoRun: boolean) {
-  const [{ sim, issue, build }, setSession] = useState(() => prepare(design, source, track));
+  const [{ sim, trace, issue, build }, setSession] = useState(() => prepare(design, source, track));
   const [frame, setFrame] = useState(sim?.frame);
   const [running, setRunning] = useState(!!sim && autoRun);
   const [speed, setSpeed] = useState(1);
@@ -36,11 +37,12 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
   }
 
   const advance = useCallback((ticks: number) => {
-    if (!sim) return;
+    if (!sim || sim.frame.status !== 'running') return;
     let output = '';
     try {
       for (let i = 0; i < ticks; i++) {
         const next = sim.step();
+        trace.record(next);
         output += next.serial.join('');
         if (next.status !== 'running') {
           setRunning(false);
@@ -53,7 +55,7 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
     }
     setFrame(sim.frame);
     if (output) setSerial(previous => (previous + output).slice(-4096));
-  }, [sim]);
+  }, [sim, trace]);
 
   useEffect(() => {
     if (!running) return;
@@ -78,7 +80,7 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
   const failed = !!error || frame?.status === 'failed';
   const finished = frame?.status === 'finished';
   return {
-    frame, running, serial, speed, setSpeed, restart, build, issue,
+    frame, trace, running, serial, speed, setSpeed, restart, build, issue,
     failed, finished, reason: error || frame?.reason,
     step: () => advance(1),
     toggle: () => setRunning(!running),

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Activity, CircleAlert, Flag, Gauge, Pause, Pencil, Play, RotateCcw,
+  Activity, CircleAlert, Download, Flag, Gauge, Pause, Pencil, Play, RotateCcw,
   Route, StepForward, Terminal, Timer, Trophy,
 } from 'lucide-react';
+import { download } from '../shell/project';
+import { Scope } from './Scope';
 import { useDesign } from '../state/DesignContext';
 import { CELL_CM, STEP_MS } from '../engine/simulation';
 import { Circuit } from './Circuit';
@@ -29,7 +31,7 @@ function elapsed(ms: number) {
 }
 
 function Monitor({ playback }: { playback: ReturnType<typeof usePlayback> }) {
-  const { serial, frame, finished, running, failed, issue } = playback;
+  const { serial, frame, trace, finished, running, failed, issue } = playback;
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -53,9 +55,15 @@ function Monitor({ playback }: { playback: ReturnType<typeof usePlayback> }) {
         </div>
       </section>
       <section className="race-section">
-        <h2><Activity size={17} />Telemetry</h2>
-        <Signal label="Left IR" value={frame?.leftIR} max={1023} />
-        <Signal label="Right IR" value={frame?.rightIR} max={1023} />
+        <div className="race-telemetry">
+          <h2><Activity size={17} />Telemetry</h2>
+          <button aria-label="Export trace CSV" title={running ? 'Pause to export the run' : 'Export trace CSV'}
+            disabled={running || !trace?.length}
+            onClick={() => trace && download('race-trace.csv', trace.csv(), 'text/csv;charset=utf-8')}>
+            <Download />Trace CSV
+          </button>
+        </div>
+        <Scope trace={trace} frame={frame} />
         <Signal label="Left PWM" value={frame?.leftPWM} max={255} />
         <Signal label="Right PWM" value={frame?.rightPWM} max={255} />
         <div className="race-range">Ultrasonic <span>{frame?.distanceCm ? `${Math.round(frame.distanceCm)} cm` : '—'}</span></div>

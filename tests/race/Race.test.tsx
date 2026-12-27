@@ -6,6 +6,7 @@ import { createEmptyDesign } from '../../src/design/createDesign';
 import { saveDesign } from '../../src/design/persist';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { starterSketch } from '../../src/engine/simulation';
+import * as project from '../../src/shell/project';
 import { Race } from '../../src/race/Race';
 import { loadCourse } from '../../src/race/track';
 import { DesignProvider } from '../../src/state/DesignContext';
@@ -65,6 +66,7 @@ it('single-steps, joins serial chunks, resumes, pauses and restarts to the finis
   advance(30);
   expect(mount.textContent).toContain('Finished');
   expect(mount.textContent).toContain('100%');
+  expect(button('Export trace CSV').disabled).toBe(false);
 });
 
 it('saves a keyboard-placed obstacle and reports the resulting failure', () => {
@@ -90,4 +92,43 @@ it('reports a missing chassis instead of starting an unready robot', () => {
 it('surfaces the offending sketch line when auto-run fails', () => {
   render(true, seedPlacedStarter(), 'void setup() {}\nvoid loop() { missing(); }');
   expect(mount.querySelector('[role="alert"]')?.textContent).toContain('Line 2');
+});
+
+it('records every tick even when the graph samples fewer points, without serial text', () => {
+  const save = vi.spyOn(project, 'download').mockImplementation(() => {});
+  try {
+    render(false, seedPlacedStarter(), 'void setup() {} void loop() { Serial.println("=private"); }');
+    expect(button('Export trace CSV').disabled).toBe(true);
+    click('Step');
+    click('Export trace CSV');
+    const first = save.mock.calls[0][1].trim().split('\r\n');
+    expect(first).toHaveLength(2);
+    expect(first[1].split(',')[0]).toBe('20');
+    expect(mount.querySelector('pre')?.textContent).toContain('=private');
+    expect(first[1]).not.toContain('private');
+    click('Resume');
+    expect(button('Export trace CSV').disabled).toBe(true);
+    advance(5);
+    click('Pause');
+    click('Export trace CSV');
+    const rows = save.mock.calls[1][1].trim().split('\r\n').slice(1);
+    expect(rows.length).toBeGreaterThan(240);
+    const elapsedMs = Number(rows.at(-1)!.split(',')[0]);
+    expect(mount.querySelector('.race-clock')?.textContent).toBe('00:0' + (elapsedMs / 1000).toFixed(2));
+    expect(rows.every((row, i) => Number(row.split(',')[0]) === (i + 1) * 20)).toBe(true);
+    const traces = mount.querySelectorAll('.race-scope polyline');
+    expect(traces.length).toBe(2);
+    expect(traces[0].getAttribute('points')?.split(' ')).toHaveLength(101);
+    click('Restart');
+    click('Pause');
+    expect(button('Export trace CSV').disabled).toBe(true);
+    click('Start race');
+    advance(91);
+    click('Export trace CSV');
+    const timeout = save.mock.calls[2][1].trim().split('\r\n');
+    expect(timeout).toHaveLength(4501);
+    expect(timeout.at(-1)).toMatch(/^90000,.*,failed$/);
+  } finally {
+    save.mockRestore();
+  }
 });
