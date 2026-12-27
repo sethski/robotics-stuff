@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { seedPlacedStarter } from '../src/design/seedPlacedStarter';
+import { signalGeometry } from '../src/scene/signals';
 import { buildPart } from '../src/geometry/buildPart';
 import { battery } from '../src/parts/battery';
 import { chassis } from '../src/parts/chassis';
@@ -21,18 +23,21 @@ function referenceRobot() {
     buildPart(ultrasonic),
     buildPart(battery),
   ];
+  const overlay = signalGeometry(seedPlacedStarter())!;
+  const signals = (overlay.index?.count ?? overlay.attributes.position.count) / 3;
+  overlay.dispose();
   return {
-    triangleCount: parts.reduce((sum, p) => sum + p.triangleCount, 0),
-    drawCalls: parts.reduce((sum, p) => sum + p.drawCalls, 0),
+    triangleCount: signals + parts.reduce((sum, p) => sum + p.triangleCount, 0),
+    drawCalls: 1 + parts.reduce((sum, p) => sum + p.drawCalls, 0),
   };
 }
 
 describe('performance budget', () => {
-  it('keeps the reference robot under 15000 triangles', () => {
+  it('keeps the reference robot with signal paths under 15000 triangles', () => {
     expect(referenceRobot().triangleCount).toBeLessThan(15_000);
   });
 
-  it('keeps the reference robot under 40 draw calls', () => {
+  it('keeps the reference robot with signal paths under 40 draw calls', () => {
     expect(referenceRobot().drawCalls).toBeLessThan(40);
   });
 });
