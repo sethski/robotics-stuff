@@ -102,6 +102,7 @@ describe('MountTargets helpers', () => {
       ],
     };
     const pos = hostSnapWorldPosition(design, chassisId, 'wheel-fl');
-    expect(pos.distanceTo(new THREE.Vector3(-0.07, 0.05, 0))).toBeLessThan(1e-6);
+    const snap = getPart('chassis-2wd').snaps.find((s) => s.id === 'wheel-fl')!;
+    expect(pos.distanceTo(new THREE.Vector3(...snap.position))).toBeLessThan(1e-6);
   });
 });
