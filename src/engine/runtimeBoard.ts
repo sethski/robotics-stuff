@@ -17,7 +17,8 @@ export type Board = {
   serial: string[];
 };
 
-export type Instruction = (board: Board) => void;
+// A number skips the else arm. It only changes the program counter and takes no time.
+export type Instruction = number | ((board: Board) => void);
 
 export const constants = new Map(Object.entries({
   HIGH: 1, LOW: 0, true: 1, false: 0, INPUT, OUTPUT, INPUT_PULLUP,
@@ -146,6 +147,7 @@ export function startBoard(globals: Instruction[], setup: Instruction[], loop: I
   };
   // Branch addresses are local to each section.
   const sections = [globals, setup, loop];
+  const maxSteps = globals.length + setup.length + loop.length + sections.length;
   let section = 0;
   return {
     step(ms: number, inputs: Readonly<Record<number, number>>, sensor?: Ultrasonic) {
@@ -155,13 +157,22 @@ export function startBoard(globals: Instruction[], setup: Instruction[], loop: I
       board.sensor = sensor;
       board.echoPending = false;
       board.serial = [];
-      while (board.time + clockToleranceMs >= board.wake) {
+      let remaining = maxSteps;
+      while (true) {
+        if (--remaining < 0) throw new SketchError(1, 'Sketch exceeded the instruction limit.');
         const program = sections[section];
-        if (board.pc < program.length) program[board.pc++](board);
+        const op = program[board.pc];
         if (board.pc === program.length) {
           board.pc = 0;
           if (program === loop) break;
           section++;
+        } else if (typeof op === 'number') {
+          // Resolve jumps even when a final delay has already put the sketch to sleep.
+          board.pc = op;
+        } else {
+          if (board.time + clockToleranceMs < board.wake) break;
+          board.pc++;
+          op(board);
         }
       }
       board.time += ms;

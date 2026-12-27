@@ -80,6 +80,27 @@ describe('Arduino Uno sketch', () => {
     expect(board.step(20, {})).toEqual({outputs: {5:10}, serial: ['80\n']});
   });
 
+  it('resumes a terminal delay in nested branches without an extra empty tick', () => {
+    const board = compileSketch(sketch(`
+      Serial.println(millis());
+      if (digitalRead(2)) {
+        if (digitalRead(3)) delay(40);
+        else delay(20);
+      } else delay(0);
+    `))();
+    expect(board.step(20, {2: 1, 3: 1}).serial).toEqual(['0\n']);
+    expect(board.step(20, {}).serial).toEqual([]);
+    expect(board.step(20, {2: 1}).serial).toEqual(['40\n']);
+    expect(board.step(20, {}).serial).toEqual(['60\n']);
+    expect(board.step(20, {}).serial).toEqual(['80\n']);
+  });
+
+  it('runs at most one loop per tick even with many zero-length delays', () => {
+    const board = compileSketch(sketch('delay(0);'.repeat(800) + 'Serial.println(millis());'))();
+    expect(board.step(20, {}).serial).toEqual(['0\n']);
+    expect(board.step(20, {}).serial).toEqual(['20\n']);
+  });
+
   it('agrees with delay at millisecond boundaries on a 60 Hz clock', () => {
     const board = compileSketch(`
       void setup() { delay(1000); }
@@ -158,6 +179,14 @@ describe('diagnostics', () => {
     ['Serial.bad(3);', /Serial.bad/],
     ['analogWrite(5);', /analogWrite/],
     ['int speed = 3', /;/],
+    ['analogWrite(3 255);', /\)/],
+    ['if (digitalRead(2) { analogWrite(3, 255); }', /\)/],
+    ['int speed = 2.0 % 3;', /integer/i],
+    ['float speed = 3; speed %= 2;', /integer/i],
+    ['if (false) { int speed = 3 % (2 + 1.5); }', /integer/i],
+    ['analogWrite(5, 010);', /leading zero/i],
+    ['int pin = 08;', /leading zero/i],
+    ['int default = 4;', /default/],
     ['int speed = 3; speed = speed + ;', /expression/i],
     ['const int speed = 2; speed++;', /const/i],
     ['while (true) {}', /while/],
@@ -181,6 +210,11 @@ describe('diagnostics', () => {
       expect(() => board.step(20, {})).toThrowError(expect.objectContaining({line:3}));
     },
   );
+
+  it('rejects deeply nested if statements with a source diagnostic', () => {
+    expect(() => compileSketch(sketch('if (true) '.repeat(200) + ';')))
+      .toThrowError(expect.objectContaining({line: 3}));
+  });
 
   it.each(['!'.repeat(500) + '1;', '1+'.repeat(5000) + '1;', ' '.repeat(100000)])(
     'bounds pathological source %# with a line diagnostic', expression => {

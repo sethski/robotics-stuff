@@ -13,8 +13,15 @@ const types = new Map<string, (n: number) => number>([
   ['float', Number], ['double', Number],
   ['bool', n => Number(!!n)], ['boolean', n => Number(!!n)],
 ]);
-const keywords = new Set(['const', 'void', 'unsigned', 'if', 'else', 'while', 'for', 'return',
-  'break', 'continue', 'do', 'switch', 'case', 'Serial', 'setup', 'loop', ...types.keys()]);
+// Reject C++ keywords even when the corresponding language feature is outside this subset.
+const keywords = new Set([...types.keys(), 'Serial', 'setup', 'loop', ...`
+  alignas alignof and and_eq asm auto bitand bitor break case catch char char16_t char32_t
+  class compl const constexpr const_cast continue decltype default delete do dynamic_cast
+  else enum explicit export extern for friend goto if inline mutable namespace new noexcept
+  not not_eq nullptr operator or or_eq private protected public register reinterpret_cast
+  return signed sizeof static static_assert static_cast struct switch template this thread_local
+  throw try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq
+`.trim().split(/\s+/)]);
 const precedence = new Map([
   ['||', 1], ['&&', 2], ['==', 3], ['!=', 3],
   ['>', 4], ['>=', 4], ['<', 4], ['<=', 4],
@@ -31,6 +38,9 @@ function literal(n: number, decimal = false): Expression {
 }
 
 function binary(a: Expression, op: Token, b: Expression): Expression {
+  if (op.text === '%' && (a.decimal || b.decimal)) {
+    throw new SketchError(op.line, 'Use integers on both sides of %.');
+  }
   const decimal = (a.decimal || b.decimal) && precedence.get(op.text)! >= 5;
   return {
     decimal,
@@ -132,6 +142,9 @@ export function compileSketch(source: string) {
     }
     if (/^(\d|\.\d)/.test(text)) {
       cursor++;
+      if (/^0\d+$/.test(text)) {
+        throw new SketchError(line, 'Remove the leading zero. Octal integers are unsupported.');
+      }
       const decimal = !/^0x/i.test(text) && /[.eE]/.test(text);
       return literal(finite(Number(text), line), decimal);
     }
@@ -246,11 +259,11 @@ export function compileSketch(source: string) {
       code.push(b => { if (!test.read(b)) b.pc = otherwise; });
       scopedStatement(depth);
       if (take('else')) {
-        let end: number;
-        code.push(b => { b.pc = end; });
+        const skipElse = code.length;
+        code.push(skipElse + 1);
         otherwise = code.length;
         scopedStatement(depth);
-        end = code.length;
+        code[skipElse] = code.length;
       } else {
         otherwise = code.length;
       }
