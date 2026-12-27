@@ -4,6 +4,7 @@ import type { Track } from '../race/track';
 export const CELL_CM = 25;
 const RADIUS = 0.36; // 9 cm circular collision hull
 const LINE_WIDTH = 0.22;
+const DISTANCE_EPSILON = 1e-9; // grid cells
 export const MAX_DEVIATION = 0.35;
 const point = (x: number, y: number) => new Vector3(x, y, 0);
 
@@ -23,13 +24,18 @@ export function simulationCourse(track: Track) {
   }
 
   const closest = new Vector3();
+  const extents = line.map(s => new Box3().setFromPoints([s.start, s.end]));
   function distanceToLine(p: Vector3) {
     let nearest = Infinity;
-    for (const segment of line) {
-      segment.closestPointToPoint(p, true, closest);
-      nearest = Math.min(nearest, p.distanceToSquared(closest));
+    for (let i = 0; i < line.length; i++) {
+      // Avoid projecting onto a segment that cannot beat the closest one.
+      const { min, max } = extents[i];
+      if (p.x < min.x - nearest || p.x > max.x + nearest ||
+          p.y < min.y - nearest || p.y > max.y + nearest) continue;
+      line[i].closestPointToPoint(p, true, closest);
+      nearest = Math.min(nearest, p.distanceTo(closest));
     }
-    return Math.sqrt(nearest);
+    return nearest;
   }
 
   function ir(p: Vector3) {
@@ -60,22 +66,47 @@ export function simulationCourse(track: Track) {
       || corners.some(p => motion.closestPointToPoint(p, true, closest).distanceTo(p) <= radius));
   }
 
-  // Follow segments in order and only credit progress near the last
-  // verified stretch. This also protects long straights at crossings.
+  // A driver may regain the current straight after briefly leaving the
+  // line. Credit the distance driven since the last update, while still
+  // requiring each bend in sequence at crossings and on parallel lanes.
+  const previous = vertices[0].clone();
   let next = 0;
   let passed = 0;
   let best = 0;
+  let travelled = 0;
   function progress(p: Vector3) {
+    const movement = previous.distanceTo(p);
+    if (movement <= MAX_DEVIATION) travelled += movement;
+    const limit = best + travelled + MAX_DEVIATION;
     while (next < line.length) {
       const segment = line[next];
-      const t = segment.closestPointToPointParameter(p, true);
-      const distance = passed + segment.distance() * t;
-      if (distance > best + MAX_DEVIATION || segment.at(t, closest).distanceTo(p) > MAX_DEVIATION) break;
-      best = Math.max(best, distance);
-      if (t < 1) break;
+      const size = segment.distance();
+      const t = segment.closestPointToPointParameter(p, false);
+      const reached = (1 - t) * size <= DISTANCE_EPSILON;
+      const distance = passed + (reached ? size : Math.max(0, t) * size);
+      if (distance > limit) break;
+
+      if (reached && next === line.length - 1) {
+        // Measure clearance where the robot crosses the stripe in the
+        // forward direction, even if its next position is past the finish.
+        const from = segment.closestPointToPointParameter(previous, false);
+        if (from >= 1 || t <= from) break;
+        closest.lerpVectors(previous, p, Math.min(1, (1 - from) / (t - from)));
+        if (closest.distanceTo(segment.end) > MAX_DEVIATION) break;
+      } else {
+        segment.at(Math.max(0, Math.min(1, t)), closest);
+        if (closest.distanceTo(p) > MAX_DEVIATION) break;
+      }
+
+      if (distance > best) {
+        best = distance;
+        travelled = 0;
+      }
+      if (!reached) break;
       passed = distance;
       next++;
     }
+    previous.copy(p);
     return next === line.length ? 1 : Math.min(best / length, 0.999);
   }
 

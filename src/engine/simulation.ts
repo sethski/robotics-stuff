@@ -77,8 +77,9 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
     };
   }
 
+  let readings = sense();
   let frame: SimulationFrame = {
-    x: start.x, y: start.y, heading, elapsedMs: 0, progress: 0, ...sense(),
+    x: start.x, y: start.y, heading, elapsedMs: 0, progress: 0, ...readings,
     leftPWM: 0, rightPWM: 0, collisions: 0, offTrack: 0,
     status: 'running', reason: '', serial: [],
   };
@@ -103,22 +104,24 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
       0,
     );
     const hit = course.collides(center, target, turn);
-    if (!hit) {
+    const moved = !hit && (left > 0 || right > 0);
+    if (moved) {
       center = target;
       heading += turn;
+      readings = sense();
     }
 
-    const lost = course.distanceToLine(center) > MAX_DEVIATION;
+    const progress = moved ? course.progress(center) : frame.progress;
+    const lost = moved ? progress < 1 && course.distanceToLine(center) > MAX_DEVIATION : lostMs > 0;
     const offTrack = frame.offTrack + Number(lost && !lostMs);
     lostMs = lost ? lostMs + STEP_MS : 0;
     const elapsedMs = frame.elapsedMs + STEP_MS;
-    const progress = course.progress(center);
     let reason = '';
     if (hit) reason = 'Wall collision';
     else if (lostMs >= 800) reason = 'Line lost';
     else if (elapsedMs >= 90_000 && progress < 1) reason = 'Time limit reached';
     frame = {
-      x: center.x, y: center.y, heading, elapsedMs, progress, ...sense(),
+      x: center.x, y: center.y, heading, elapsedMs, progress, ...readings,
       leftPWM, rightPWM, collisions: Number(hit), offTrack, serial, reason,
       status: reason ? 'failed' : progress === 1 ? 'finished' : 'running',
     };
