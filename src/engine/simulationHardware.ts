@@ -81,7 +81,7 @@ void loop() {
   // A darker surface gives a higher reading.
   int left = analogRead(LEFT_IR);
   int right = analogRead(RIGHT_IR);
-  int steer = (right - left) / 12;
+  int steer = (right - left) / 6;
 
   // Slow the wheel on the darker side to turn toward the line.
   analogWrite(LEFT_MOTOR, constrain(SPEED + steer, 0, 255));
