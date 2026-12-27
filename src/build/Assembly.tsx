@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Braces,
   ChevronLeft,
+  ExternalLink,
   Layers,
   RotateCw,
   Trash2,
@@ -16,7 +17,7 @@ import type { PlacedPart } from '../design/types';
 import { getPart } from '../parts/registry';
 import { useDesign } from '../state/DesignContext';
 import { BalanceMeter } from './BalanceMeter';
-import { partName } from './catalog';
+import { partGuide, partName } from './catalog';
 import { PartArt } from './PartArt';
 import { WiringPanel } from './WiringPanel';
 
@@ -33,6 +34,7 @@ function Inspector({ part, close }: { part: PlacedPart; close: () => void }) {
   } = useDesign();
   const def = getPart(part.partId);
   const p = part.placement;
+  const guide = partGuide[part.partId];
   const snaps = isSceneVisible(part) ? [] : listSnapTargets(design, part.instanceId);
   return (
     <>
@@ -113,6 +115,14 @@ function Inspector({ part, close }: { part: PlacedPart; close: () => void }) {
           </button>
         )}
         {isSceneVisible(part) && <WiringPanel part={part} />}
+        <div className="part-guide">
+          <p>{guide.text}</p>
+          {guide.link && (
+            <a href={guide.link} target="_blank" rel="noreferrer">
+              {guide.label}<ExternalLink size={13} />
+            </a>
+          )}
+        </div>
         <button className="remove action" onClick={removeSelected}>
           <Trash2 size={14} />
           Remove part

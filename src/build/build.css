@@ -762,3 +762,5 @@
 .signal-toggle[aria-pressed=true] i:before {transform:translateX(14px)}
 @media(max-width:1000px){.signal-toggle svg{display:none}.compass{width:68px;height:68px;bottom:10px;right:10px}}
 @media(max-width:500px){.signal-toggle{flex-direction:column-reverse;gap:2px;font-size:11px}.stage-lower{inset-inline:14px}}
+.part-guide {margin-top:18px; line-height:1.52}
+.part-guide a {display:inline-flex;gap:5px;align-items:center;font-size:12px;min-height:34px;color:var(--mint);text-underline-offset:3px}

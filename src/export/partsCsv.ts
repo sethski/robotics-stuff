@@ -3,13 +3,16 @@ import type { RobotDesign } from '../design/types';
 import { PART_REGISTRY } from '../parts/registry';
 
 const references = new Map([
+  ['dc-motor', 'https://www.adafruit.com/product/3777'],
+  ['battery-pack', 'https://www.adafruit.com/product/3858'],
+  ['wheel-65', 'https://www.sparkfun.com/wheel-65mm-rubber-tire-pair.html'],
   ['uno-r3', 'https://store.arduino.cc/products/arduino-uno-rev3'],
   ['hc-sr04', 'https://www.adafruit.com/product/3942'],
   ['ir-line-pair', 'https://www.pololu.com/category/123/pololu-qtr-reflectance-sensors'],
 ]);
 
 const notes = new Map([
-  ['dc-motor', 'Choose motors and wheels with compatible shafts and hubs. Match driver ratings to motor voltage and stall current.'],
+  ['dc-motor', 'Example TT motor. The virtual motor is shorter. Check dimensions before buying. Choose motors and wheels with compatible shafts and hubs. Match driver ratings to motor voltage and stall current.'],
   ['wheel-65', 'Check the wheel hub against the gearmotor shaft.'],
   ['ir-line-pair', 'Example sensor family. Choose two analog reflectance channels and confirm their supply voltage and pinout.'],
   ['battery-pack', 'Confirm the pack voltage and current against the devices it powers.'],
