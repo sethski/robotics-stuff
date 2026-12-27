@@ -1,3 +1,4 @@
+import { CubicBezierCurve3, TubeGeometry, Vector3 } from 'three';
 import { assembly, box, disc, mm, plate } from '../geometry/machining';
 import type { PartDef, PartPiece } from './types';
 
@@ -45,6 +46,20 @@ export const battery: PartDef<BatteryParams> = {
       }
     }
     add('strap', 'plastic', plate(6, w, h + 1.2, 0.6, high ? 0.4 : 0), -4, 0, h / 2 + 0.4, 0x101218);
+    if (high) {
+      // The two leads leave the holder through a two-pin plug on the strap.
+      add('connector', 'plastic', box(6, 7, 4), -4, -9, h + 3, 0x181a1f);
+      for (const sign of [-1, 1]) {
+        const lead = new CubicBezierCurve3(
+          new Vector3(-l / 2 + 1, sign * w / 5, h - 1),
+          new Vector3(-l / 2 + 1, sign * w / 5, h + 11),
+          new Vector3(-16, -9 + 3 * sign, h + 3),
+          new Vector3(-6, -9 + 1.5 * sign, h + 3),
+        );
+        add('lead', 'plastic', new TubeGeometry(lead, 12, 0.81, 6), 0, 0, 0,
+          sign > 0 ? 0xe02d19 : 0x121318);
+      }
+    }
     return pieces;
   },
 };
