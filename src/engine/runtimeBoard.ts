@@ -51,10 +51,10 @@ export const api = new Map<string, Api>(Object.entries({
     arity: [1],
     run(b, [n], line) {
       pin(n, line);
-      const value = b.modes[n] === OUTPUT
-        ? b.outputs[n] ?? 0
-        : b.inputs[n] ?? (b.modes[n] === INPUT_PULLUP ? 1 : 0);
-      return Number(value !== 0);
+      if (b.modes[n] === OUTPUT) return Number(!!b.outputs[n]);
+      if (b.inputs[n] === undefined) return Number(b.modes[n] === INPUT_PULLUP);
+      // Analog channels supply ten-bit samples. Approximate a digital threshold at half scale.
+      return Number(n >= 14 ? b.inputs[n] >= 512 : b.inputs[n] !== 0);
     },
   },
   analogRead: {

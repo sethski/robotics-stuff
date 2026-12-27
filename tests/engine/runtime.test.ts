@@ -128,6 +128,17 @@ describe('Arduino Uno sketch', () => {
     expect(board.step(20, {5: 1})).toEqual({ outputs: {}, serial: ['1\n'] });
   });
 
+  it('thresholds analog sensors on a digital read while preserving digital pin levels', () => {
+    const board = compileSketch(sketch(`
+      pinMode(A2, INPUT_PULLUP);
+      Serial.print(digitalRead(A0));
+      Serial.print(digitalRead(A1));
+      Serial.print(digitalRead(A2));
+      Serial.print(digitalRead(2));
+    `))();
+    expect(board.step(20, {14: 511, 15: 512, 2: 1}).serial).toEqual(['0', '1', '1', '1']);
+  });
+
   it('reads pullups and active inputs and only measures a fresh triggered echo', () => {
     const board = compileSketch(`
       void setup() {
