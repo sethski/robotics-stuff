@@ -81,6 +81,9 @@ it('saves a keyboard-placed obstacle and reports the resulting failure', () => {
   click('Start race');
   advance(5);
   expect(mount.querySelector('[role="alert"]')?.textContent).toContain('Wall collision');
+  seek(0);
+  expect(mount.querySelector('.race-clock')?.textContent).toBe('00:00.00');
+  expect(mount.querySelector('[role="alert"]')?.textContent).toContain('Wall collision');
 });
 
 it('reports a missing chassis instead of starting an unready robot', () => {
@@ -131,4 +134,54 @@ it('records every tick even when the graph samples fewer points, without serial 
   } finally {
     save.mockRestore();
   }
+});
+
+function seek(tick: number) {
+  const history = mount.querySelector<HTMLInputElement>('input[aria-label="Run history"]')!;
+  act(() => {
+    history.valueAsNumber = tick;
+    history.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+it('reviews pose, scope and PWM together, then resumes from the paused tick', () => {
+  render();
+  const snapshot = () => [
+    mount.querySelector('.race-clock')?.textContent,
+    mount.querySelector('.race-map svg > g:last-child')?.getAttribute('transform'),
+    mount.querySelector('.race-scope')?.innerHTML,
+    ...Array.from(mount.querySelectorAll('.race-signal'), signal => signal.textContent),
+  ];
+  const initial = snapshot();
+  click('Step');
+  const first = snapshot();
+  click('Resume');
+  advance(4);
+  click('Pause');
+  const paused = snapshot();
+  expect(paused).not.toEqual(first);
+  seek(0);
+  expect(snapshot()).toEqual(initial);
+  expect(mount.textContent).toContain('Review time');
+  click('Step');
+  expect(snapshot()).toEqual(first);
+  click('Latest');
+  expect(snapshot()).toEqual(paused);
+  seek(1);
+  click('Resume');
+  expect(snapshot()).toEqual(paused);
+  expect(mount.querySelector('input[type="range"]')).toBeNull();
+});
+
+it('keeps the finish verdict and actual finish time visible during review', () => {
+  render(true);
+  advance(30);
+  const result = mount.querySelector('.race-success')!.textContent;
+  seek(1);
+  expect(mount.querySelector('.race-clock')?.textContent).toBe('00:00.02');
+  expect(mount.querySelector('.race-success')?.textContent).toBe(result);
+  expect(mount.textContent).toContain('Finished');
+  click('Race again');
+  expect(mount.querySelector('.race-clock')?.textContent).toBe('00:00.00');
+  expect(mount.textContent).not.toContain('Review time');
 });

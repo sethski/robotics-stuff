@@ -10,6 +10,7 @@ import { CELL_CM, STEP_MS } from '../engine/simulation';
 import { Circuit } from './Circuit';
 import { TrackEditor } from './TrackEditor';
 import { loadCourse, makeTrack, saveCourse, STARTER_COURSE, STARTER_TRACK, type Track } from './track';
+import type { Sample } from './trace';
 import { usePlayback } from './usePlayback';
 import './race.css';
 
@@ -30,23 +31,28 @@ function elapsed(ms: number) {
   return `${pad(ms / 60000)}:${pad(ms / 1000 % 60)}.${pad(ms / 10 % 100)}`;
 }
 
-function Monitor({ playback }: { playback: ReturnType<typeof usePlayback> }) {
-  const { serial, frame, trace, finished, running, failed, issue } = playback;
+function Monitor({ playback, frame, tick }: {
+  playback: ReturnType<typeof usePlayback>;
+  frame?: Sample;
+  tick?: number;
+}) {
+  const { serial, trace, finished, running, failed, issue } = playback;
+  const reviewing = tick !== undefined;
   const log = useRef<HTMLPreElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [serial]);
   const status = issue ? 'Not ready' : failed ? 'Failed' : finished ? 'Finished'
-    : running ? 'Running' : frame?.elapsedMs ? 'Paused' : 'Ready';
+    : running ? 'Running' : playback.frame?.elapsedMs ? 'Paused' : 'Ready';
   const progress = Math.floor(100 * (frame?.progress ?? 0));
   return (
     <aside className="race-sidebar" aria-label="Race data">
       <section className="race-section">
         <h2>
-          <Timer size={17} />{finished || failed ? 'Race result' : 'Race timer'}
+          <Timer size={17} />{reviewing ? 'Review time' : finished || failed ? 'Race result' : 'Race timer'}
           <span role="status" className={issue || failed ? 'race-alert' : ''}>{status}</span>
         </h2>
-        <div className="race-clock">{elapsed(frame?.elapsedMs ?? 0)}</div>
+        <div className="race-clock" data-review={reviewing}>{elapsed(frame?.elapsedMs ?? 0)}</div>
         <div className="race-progress"><Flag size={14} />Course progress <span>{progress}%</span></div>
         <div className="race-bar"><i style={{ width: `${progress}%` }} /></div>
         <div className="race-stats">
@@ -63,13 +69,13 @@ function Monitor({ playback }: { playback: ReturnType<typeof usePlayback> }) {
             <Download />Trace CSV
           </button>
         </div>
-        <Scope trace={trace} frame={frame} />
+        <Scope trace={trace} frame={frame} tick={tick} />
         <Signal label="Left PWM" value={frame?.leftPWM} max={255} />
         <Signal label="Right PWM" value={frame?.rightPWM} max={255} />
         <div className="race-range">Ultrasonic <span>{frame?.distanceCm ? `${Math.round(frame.distanceCm)} cm` : '—'}</span></div>
       </section>
       <section className="race-section race-serial">
-        <h2><Terminal size={17} />Serial monitor</h2>
+        <h2><Terminal size={17} />{reviewing ? 'Serial monitor · Latest' : 'Serial monitor'}</h2>
         <pre tabIndex={0} ref={log} aria-label="Serial output">{serial || <span>Waiting for serial output…</span>}</pre>
       </section>
     </aside>
@@ -88,7 +94,23 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
   const { design, setMode } = useDesign();
   const playback = usePlayback(design, source, track, autoRun);
   const { running, issue, build, failed, finished, reason, frame, speed, setSpeed, step, restart, toggle } = playback;
+  // Review never mutates the simulator. Resume continues at the latest tick.
+  const [initial] = useState(frame);
+  const [tick, setTick] = useState<number>();
+  const latest = playback.trace?.length ?? 0;
+  const reviewing = tick !== undefined;
+  const view = reviewing ? (tick === 0 ? initial : playback.trace?.atTick(tick)) : frame;
   const done = failed || finished;
+
+  function seek(next: number) {
+    setTick(next < latest ? next : undefined);
+  }
+
+  function live(action: () => void) {
+    setTick(undefined);
+    action();
+  }
+
   const action = done ? 'Race again' : running ? 'Pause' : frame?.elapsedMs ? 'Resume' : 'Start race';
   return (
     <section className="race-lab" aria-label="Race">
@@ -103,7 +125,7 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
           <button disabled={running} className="race-end" onClick={edit}><Pencil />Edit track</button>
         </div>
         {warning && <div className="race-notice" role="status">{warning}</div>}
-        <Circuit track={track} pose={frame} />
+        <Circuit track={track} pose={view} />
         {(issue || failed) && (
           <div className="race-notice" role="alert">
             <CircleAlert size={18} />
@@ -116,12 +138,22 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
             <Trophy size={18} />Finished in {elapsed(frame?.elapsedMs ?? 0)}
           </div>
         )}
+        {!running && latest > 0 && (
+          <div className="race-history" data-review={reviewing}>
+            <span>{elapsed(view?.elapsedMs ?? 0)} / {elapsed(frame?.elapsedMs ?? 0)}</span>
+            <input type="range" aria-label="Run history" min="0" max={latest} step="1"
+              aria-valuetext={`${view?.elapsedMs} milliseconds of ${frame?.elapsedMs} milliseconds`}
+              value={tick ?? latest} onChange={event => seek(event.target.valueAsNumber)} />
+            <button disabled={!reviewing} title="Return to latest tick" onClick={() => seek(latest)}>Latest</button>
+          </div>
+        )}
         <div className="race-toolbar race-controls">
-          <button className="race-primary" onClick={done ? restart : toggle} disabled={!!issue}>
+          <button className="race-primary" onClick={() => live(done ? restart : toggle)} disabled={!!issue}>
             {running ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}{action}
           </button>
-          <button onClick={restart} title="Restart" aria-label="Restart" disabled={!!issue}><RotateCcw /></button>
-          <button onClick={step} title={`Step ${STEP_MS} ms`} aria-label="Step" disabled={running || done || !!issue}>
+          <button onClick={() => live(restart)} title="Restart" aria-label="Restart" disabled={!!issue}><RotateCcw /></button>
+          <button onClick={() => reviewing ? seek(tick + 1) : step()} title={`Step ${STEP_MS} ms`}
+            aria-label="Step" disabled={running || (done && !reviewing) || !!issue}>
             <StepForward /><span>Step</span>
           </button>
           <Gauge className="race-end" size={17} />
@@ -130,7 +162,7 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, warning }: Sess
           </select>
         </div>
       </div>
-      <Monitor playback={playback} />
+      <Monitor playback={playback} frame={view} tick={tick} />
     </section>
   );
 }
