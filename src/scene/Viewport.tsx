@@ -1,11 +1,12 @@
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
-import { useLayoutEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ACESFilmicToneMapping, Color } from 'three';
 import WebGL from 'three/addons/capabilities/WebGL.js';
 import { useDesign } from '../state/DesignContext';
 import { fitZoom, homePose, type CameraView } from './camera';
 import { RobotView } from './RobotView';
+import { orbitQuality } from './quality';
 import { Studio } from './Studio';
 
 type CameraProps = {
@@ -16,7 +17,25 @@ type CameraProps = {
 
 function CameraRig({ view, resetKey, zoom }: CameraProps) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
-  const { camera, size, invalidate } = useThree();
+  const { camera, size, invalidate, get } = useThree();
+  const [quality] = useState(orbitQuality);
+  function resolution(scale: number) {
+    const { viewport, setDpr } = get();
+    const dpr = viewport.initialDpr * scale;
+    if (viewport.dpr !== dpr) setDpr(dpr);
+  }
+  useFrame(({ clock }) => {
+    const scale = quality.frame(clock.elapsedTime);
+    if (scale !== undefined) resolution(scale);
+  });
+
+  function endOrbit() {
+    quality.end();
+    // Always resolve the resting image at full resolution. The learned
+    // motion tier persists, as do the baked reflections and shadows.
+    resolution(1);
+  }
+
   useLayoutEffect(() => {
     const { position, target } = homePose(view);
     camera.position.copy(position);
@@ -33,7 +52,8 @@ function CameraRig({ view, resetKey, zoom }: CameraProps) {
 
   return (
     <OrbitControls ref={controls} enableDamping={false} minDistance={0.13} maxDistance={1.6}
-      maxPolarAngle={Math.PI / 2} />
+      maxPolarAngle={Math.PI / 2}
+      onStart={quality.start} onChange={quality.change} onEnd={endOrbit} />
   );
 }
 
