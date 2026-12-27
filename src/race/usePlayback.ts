@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { RobotDesign } from '../design/types';
-import { STEP_MS, createSimulation, readiness } from '../engine/simulation';
+import { STEP_MS, createSimulation, readiness, type SensorFault } from '../engine/simulation';
 import { RunTrace } from './trace';
 import type { Track } from './track';
 
@@ -9,18 +9,18 @@ function describe(error: unknown) {
   return 'line' in error ? `Line ${error.line} · ${error.message}` : error.message;
 }
 
-function prepare(design: RobotDesign, source: string, track: Track) {
+function prepare(design: RobotDesign, source: string, track: Track, fault: SensorFault) {
   const issues = readiness(design);
   if (issues.length) return { issue: issues.join(' '), build: true };
   try {
-    return { sim: createSimulation(design, source, track), trace: new RunTrace() };
+    return { sim: createSimulation(design, source, track, fault), trace: new RunTrace() };
   } catch (error) {
     return { issue: describe(error), build: false };
   }
 }
 
-export function usePlayback(design: RobotDesign, source: string, track: Track, autoRun: boolean) {
-  const [{ sim, trace, issue, build }, setSession] = useState(() => prepare(design, source, track));
+export function usePlayback(design: RobotDesign, source: string, track: Track, autoRun: boolean, fault: SensorFault = 'none') {
+  const [{ sim, trace, issue, build }, setSession] = useState(() => prepare(design, source, track, fault));
   const [frame, setFrame] = useState(sim?.frame);
   const [running, setRunning] = useState(!!sim && autoRun);
   const [speed, setSpeed] = useState(1);
@@ -28,7 +28,7 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
   const [error, setError] = useState('');
 
   function restart() {
-    const session = prepare(design, source, track);
+    const session = prepare(design, source, track, fault);
     setSession(session);
     setFrame(session.sim?.frame);
     setSerial('');

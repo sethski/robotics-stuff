@@ -33,7 +33,9 @@ export interface SimulationFrame {
   serial: string[];
 }
 
-export function createSimulation(design: RobotDesign, source: string, track: Track) {
+export type SensorFault = 'none' | 'left' | 'right';
+
+export function createSimulation(design: RobotDesign, source: string, track: Track, fault: SensorFault = 'none') {
   const issues = readiness(design);
   if (issues.length) throw new Error(issues.join(' '));
   const board = compileSketch(source)();
@@ -71,8 +73,8 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
 
   function sense() {
     return {
-      leftIR: course.ir(sensorPoint(leftEye)),
-      rightIR: course.ir(sensorPoint(rightEye)),
+      leftIR: fault === 'left' ? 0 : course.ir(sensorPoint(leftEye)),
+      rightIR: fault === 'right' ? 0 : course.ir(sensorPoint(rightEye)),
       distanceCm: tip && beam ? course.sonar(sensorPoint(tip), heading - Math.atan2(beam.y, beam.x)) : 0,
     };
   }
