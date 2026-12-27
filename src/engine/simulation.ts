@@ -5,7 +5,7 @@ import { LEFT_EYE, RIGHT_EYE } from '../parts/irSensor';
 import { ULTRASONIC_TIP } from '../parts/ultrasonic';
 import type { Track } from '../race/track';
 import { compileSketch } from './runtime';
-import { CELL_CM, simulationCourse } from './simulationCourse';
+import { CELL_CM, MAX_DEVIATION, simulationCourse } from './simulationCourse';
 import { hardware, pinNumber, readiness, robotPins } from './simulationHardware';
 
 export { CELL_CM } from './simulationCourse';
@@ -39,6 +39,11 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
   const board = compileSketch(source)();
   const course = simulationCourse(track);
   const pins = robotPins(design);
+  const leftInput = pinNumber(pins.leftIR);
+  const rightInput = pinNumber(pins.rightIR);
+  const echo = pins.echo && pinNumber(pins.echo);
+  const leftOutput = pinNumber(pins.leftMotor);
+  const rightOutput = pinNumber(pins.rightMotor);
   const { wheels, sensors, sonars } = hardware(design);
   const [a, b] = wheels.map(w => worldPosition(design, w.instanceId));
   const wheelSpacing = Math.abs(a.y - b.y) * CELLS_PER_METRE;
@@ -78,14 +83,12 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
 
   function step(): SimulationFrame {
     if (frame.status !== 'running') return frame;
-    const inputs = {
-      [pinNumber(pins.leftIR)]: frame.leftIR,
-      [pinNumber(pins.rightIR)]: frame.rightIR,
-    };
-    if (pins.echo) inputs[pinNumber(pins.echo)] = frame.distanceCm * 58;
+    const inputs = { [leftInput]: frame.leftIR, [rightInput]: frame.rightIR };
+    // The HC-SR04 shim supplies one HIGH echo pulse, in µs, per reading.
+    if (echo !== undefined) inputs[echo] = frame.distanceCm * 58;
     const { outputs, serial } = board.step(STEP_MS, inputs);
-    const leftPWM = outputs[pinNumber(pins.leftMotor)] ?? 0;
-    const rightPWM = outputs[pinNumber(pins.rightMotor)] ?? 0;
+    const leftPWM = outputs[leftOutput] ?? 0;
+    const rightPWM = outputs[rightOutput] ?? 0;
     const left = leftPWM / 255 * FULL_STEP;
     const right = rightPWM / 255 * FULL_STEP;
 
@@ -104,13 +107,15 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
       heading += turn;
     }
 
-    const lost = course.distanceToLine(center) > 0.35;
+    const lost = course.distanceToLine(center) > MAX_DEVIATION;
     const offTrack = frame.offTrack + Number(lost && !lostMs);
     lostMs = lost ? lostMs + STEP_MS : 0;
     const elapsedMs = frame.elapsedMs + STEP_MS;
     const progress = course.progress(center);
-    const reason = hit ? 'Wall collision' : lostMs >= 800 ? 'Line lost'
-      : elapsedMs >= 90_000 && progress < 1 ? 'Time limit reached' : '';
+    let reason = '';
+    if (hit) reason = 'Wall collision';
+    else if (lostMs >= 800) reason = 'Line lost';
+    else if (elapsedMs >= 90_000 && progress < 1) reason = 'Time limit reached';
     frame = {
       x: center.x, y: center.y, heading, elapsedMs, progress, ...sense(),
       leftPWM, rightPWM, collisions: Number(hit), offTrack, serial, reason,

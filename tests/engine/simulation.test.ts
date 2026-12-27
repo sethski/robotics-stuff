@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterDesign } from '../../src/design/createDesign';
+import { nudgeGrid } from '../../src/design/placement';
 import { reassignPin } from '../../src/design/pins';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { createSimulation, readiness, starterSketch, STEP_MS } from '../../src/engine/simulation';
@@ -51,7 +52,27 @@ describe('closed-loop line following', () => {
     expect(leftTurn && rightTurn).toBe(true);
     expect(sim.frame).toMatchObject({ status: 'finished', progress: 1, offTrack: 0, collisions: 0 });
     expect(run(createSimulation(design, source, STARTER_TRACK))).toEqual(sim.frame);
-    expect(sim.step()).toEqual(sim.frame);
+    const finished = sim.frame;
+    expect(sim.step()).toBe(finished);
+  });
+
+  it('can follow a custom course with consecutive two-cell bends', () => {
+    const track = makeTrack({
+      cells: [{ x: 1, y: 2 }, { x: 3, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 4 }, { x: 5, y: 2 }],
+      walls: [],
+    });
+    expect(run(createSimulation(design, starterSketch(design), track)).status).toBe('finished');
+  });
+
+  it('moves the sensing points with the board and supports builds without a sonar', () => {
+    const ir = design.parts.find(p => p.partId === 'ir-line-pair')!;
+    const shifted = nudgeGrid(design, ir.instanceId, 0, 4);
+    shifted.parts = shifted.parts.filter(p => p.partId !== 'hc-sr04');
+    const initial = createSimulation(design, fullPower, straight).frame;
+    const frame = createSimulation(shifted, fullPower, straight).frame;
+    expect(frame.leftIR).toBeLessThan(initial.leftIR);
+    expect(frame.rightIR).toBeGreaterThan(initial.rightIR);
+    expect(frame.distanceCm).toBe(0);
   });
 
   it('reads and writes through remapped pins, without changing existing source', () => {
@@ -84,6 +105,31 @@ describe('race outcomes', () => {
     expect(result.status).toBe('failed');
     expect(result.offTrack).toBe(1);
     expect(result.progress).toBeLessThan(0.5);
+  });
+
+  it('ignores a finish marker crossed on the first straight of a loop', () => {
+    const course = makeTrack({
+      cells: [{ x: 1, y: 2 }, { x: 12, y: 2 }, { x: 12, y: 6 }, { x: 4, y: 6 }, { x: 4, y: 2 }],
+      walls: [],
+    });
+    const sim = createSimulation(design, fullPower, course);
+    while (sim.frame.x < 5 && sim.frame.status === 'running') sim.step();
+    expect(sim.frame.status).toBe('running');
+    expect(sim.frame.progress).toBeLessThan(0.2);
+  });
+
+  it('catches a corner that touches the hull only between two consecutive ticks', () => {
+    function skim(clearance: number) {
+      // Drive diagonally past (5, 5). Both endpoints are outside the hull.
+      const x = 5 - (clearance + 0.028) * Math.SQRT1_2;
+      const y = 5 - (clearance - 0.028) * Math.SQRT1_2;
+      const points = [{ x, y }, { x: x + 2, y: y - 2 }];
+      return createSimulation(design, fullPower, {
+        ...straight, points, walls: [{ x: 5, y: 5 }],
+      }).step();
+    }
+    expect(skim(0.3595).collisions).toBe(1);
+    expect(skim(0.3605).collisions).toBe(0);
   });
 
   it('measures the front wall on the echo pin and stops at the first collision', () => {
