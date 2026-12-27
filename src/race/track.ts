@@ -43,6 +43,12 @@ export function makeTrack({ cells, walls }: Course, name = 'Custom track'): Trac
     }
     const a = bendEdge(corner, vertices[i - 1]);
     const b = bendEdge(corner, vertices[i + 1]);
+    // A turn straight back on itself has no arc. Keep the hard corner
+    // instead of generating duplicate samples at the midpoint.
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-8) {
+      points.push(corner);
+      return;
+    }
     for (let s = 0; s <= 17; s++) {
       const t = s / 17;
       points.push(mix(mix(a, corner, t), mix(corner, b, t), t));

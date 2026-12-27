@@ -49,3 +49,9 @@ it('rejects damaged saves, duplicated cells and out-of-grid walls', () => {
     expect(loadCourse()).toEqual({ custom: false });
   }
 });
+
+it('never creates zero-length segments when a custom bend reverses direction', () => {
+  const course = edit(straight, 'Line', { x: 15, y: 3 });
+  const { points } = makeTrack(course);
+  for (let i = 1; i < points.length; i++) expect(points[i]).not.toEqual(points[i - 1]);
+});
