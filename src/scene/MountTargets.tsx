@@ -7,7 +7,7 @@ import type { RobotDesign } from '../design/types';
 import type { MountSurface } from '../parts/types';
 import { getPart } from '../parts/registry';
 import { useDesign } from '../state/DesignContext';
-import { centeredCell, invalidDrop, isTap } from './interaction';
+import { centeredCell, hostSnapWorldPosition, invalidDrop, isTap } from './interaction';
 
 const SNAP_RADIUS = 0.014;
 
@@ -42,30 +42,6 @@ function DropTargets({ children }: { children: React.ReactNode }) {
   }
 
   return <group ref={group} onClick={onClick}>{children}</group>;
-}
-
-export function hostSnapWorldPosition(
-  design: RobotDesign,
-  hostInstanceId: string,
-  hostSnapId: string,
-): THREE.Vector3 {
-  const host = design.parts.find((p) => p.instanceId === hostInstanceId);
-  if (!host) return new THREE.Vector3();
-  const snap = getPart(host.partId).snaps.find((s) => s.id === hostSnapId);
-  if (!snap) return new THREE.Vector3();
-  const local = new THREE.Vector3(...snap.position);
-  return local
-    .applyQuaternion(worldQuaternion(design, hostInstanceId))
-    .add(worldPosition(design, hostInstanceId));
-}
-
-export function gridCellFromWorldPoint(
-  hitLocal: THREE.Vector3,
-  surface: MountSurface,
-): { col: number; row: number } {
-  const col = Math.round((hitLocal.x - surface.origin[0]) / surface.pitch);
-  const row = Math.round((hitLocal.y - surface.origin[1]) / surface.pitch);
-  return { col, row };
 }
 
 function DeckPlane({

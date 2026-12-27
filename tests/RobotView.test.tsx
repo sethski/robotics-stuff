@@ -6,10 +6,10 @@ import { placeOnGrid } from '../src/design/placement';
 import { getPart } from '../src/parts/registry';
 import { isSceneVisible } from '../src/design/balance';
 import {
-  gridCellFromWorldPoint,
+  centeredCell,
   hostSnapWorldPosition,
-} from '../src/scene/MountTargets';
-import { visibleParts } from '../src/scene/RobotView';
+  visibleParts,
+} from '../src/scene/interaction';
 
 describe('RobotView helpers', () => {
   it('shows chassis at origin even when unplaced', () => {
@@ -74,7 +74,7 @@ describe('MountTargets helpers', () => {
       surface.origin[1] + 3 * surface.pitch,
       surface.origin[2],
     );
-    const cell = gridCellFromWorldPoint(hit, surface);
+    const cell = centeredCell(hit, surface, { cols: 1, rows: 1 });
     expect(cell).toEqual({ col: 2, row: 3 });
   });
 
