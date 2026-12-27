@@ -145,6 +145,13 @@
   color: var(--code-accent);
 }
 
+.workspace,
+.sidebar,
+.editor :global(.cm-scroller) {
+  scrollbar-width: thin;
+  scrollbar-color: #495464 #181b22;
+}
+
 .editor {
   flex: 1;
   min-height: 0;
@@ -318,7 +325,7 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .actions {
     gap: 6px;
   }

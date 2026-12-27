@@ -99,6 +99,7 @@ export function CodeEditor({ source, onChange, onRun, starter }: CodeEditorProps
           cpp(),
           oneDark,
           Prec.high(editorTheme),
+          EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': 'Arduino sketch' }),
           autocompletion({ override: [arduinoCompletionSource(() => callbacks.current.pins)] }),
           lintGutter(),
