@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDesign, newInstanceId, syncInstanceIdCounter } from '../../src/design/createDesign';
+import { createEmptyDesign, newInstanceId } from '../../src/design/createDesign';
 import { balanceScore, centreOfMass } from '../../src/design/balance';
 import { canPlaceGrid, placeOnGrid } from '../../src/design/placement';
 
