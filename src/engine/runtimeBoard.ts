@@ -1,7 +1,11 @@
+import { UNO_PINS } from '../design/pins';
 import { SketchError } from './runtimeTokens';
 
 type Ultrasonic = Readonly<{ trigger: number; echo: number; durationUs: number }>;
 const INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
+const pwmPins = new Set(UNO_PINS
+  .filter(pin => pin.kinds.includes('pwm'))
+  .map(pin => Number(pin.id.slice(1))));
 
 export type Board = {
   time: number;
@@ -122,7 +126,8 @@ export const api = new Map<string, Api>(Object.entries({
     run(b, [n, value], line) {
       b.modes[pin(n, line)] = OUTPUT;
       if (b.triggerHigh === n) b.triggerHigh = undefined;
-      b.outputs[n] = clamp(Math.trunc(value), 0, 255);
+      // ArduinoCore-avr falls back to a digital level when the pin has no PWM timer.
+      b.outputs[n] = pwmPins.has(n) ? clamp(Math.trunc(value), 0, 255) : value < 128 ? 0 : 255;
     },
   },
   delay: { arity: [1], action: true, run: (b, [ms], line) => sleep(b, ms, line) },

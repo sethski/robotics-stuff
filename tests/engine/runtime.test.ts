@@ -128,6 +128,15 @@ describe('Arduino Uno sketch', () => {
     expect(board.step(20, {5: 1})).toEqual({ outputs: {}, serial: ['1\n'] });
   });
 
+  it.each([127, 128])('preserves PWM only on Uno timer pins for analogWrite(%i)', value => {
+    const writes = Array.from({ length: 20 }, (_, n) => `analogWrite(${n}, ${value});`);
+    const { outputs } = compileSketch(sketch(writes.join('\n')))().step(20, {});
+    for (let n = 0; n < 20; n++) {
+      const pwm = [3, 5, 6, 9, 10, 11].includes(n);
+      expect(outputs[n], `pin ${n}`).toBe(pwm ? value : value < 128 ? 0 : 255);
+    }
+  });
+
   it('thresholds analog sensors on a digital read while preserving digital pin levels', () => {
     const board = compileSketch(sketch(`
       pinMode(A2, INPUT_PULLUP);
