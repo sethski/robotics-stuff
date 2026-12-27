@@ -3,22 +3,18 @@ import {
   TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { socketPosition } from '../geometry/unoLayout';
+import { uno } from '../parts/uno';
 import { worldMatrix } from '../design/transforms';
 import type { BoardPinId, PlacedPart, RobotDesign } from '../design/types';
 import { visibleParts } from './interaction';
 
 const mm = (x: number, y: number, z: number) => new Vector3(x, y, z).multiplyScalar(0.001);
 
-// Match the two eight-socket strips on each side of the procedural Uno.
-// D0 starts at the right edge. A0…A5 occupy the last six analog sockets.
 function header(board: PlacedPart, pin: BoardPinId) {
-  const analog = pin.startsWith('A');
-  const n = Number(pin.slice(1));
-  const index = analog ? 10 + n : 15 - n;
-  const x = (index < 8 ? -15.5 : 6.5) + (index % 8) * 2.54;
-  const y = (board.params.boardHeight ?? 0.0533) * 500 - 2.5;
-  const z = 14 + (board.params.boardThickness ?? 0.0016) * 1000;
-  return mm(x, analog ? -y : y, z);
+  const { boardWidth, boardHeight, boardThickness } = { ...uno.defaultParams, ...board.params };
+  const { x, y } = socketPosition(pin, boardWidth * 1000, boardHeight * 1000);
+  return mm(x, y, 14 + boardThickness * 1000);
 }
 
 type Terminal = { at: Vector3; color: number; rise: number };
