@@ -185,3 +185,32 @@ it('keeps the finish verdict and actual finish time visible during review', () =
   expect(mount.querySelector('.race-clock')?.textContent).toBe('00:00.00');
   expect(mount.textContent).not.toContain('Review time');
 });
+
+it('keeps the requested speed on slow visible frames and skips hidden time', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    render(true);
+    const speed = mount.querySelector<HTMLSelectElement>('[aria-label="Playback speed"]')!;
+    act(() => {
+      speed.value = '4';
+      speed.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => frame(350));
+    expect(mount.querySelector('.race-clock')?.textContent).toBe('00:01.40');
+    hidden.mockReturnValue(true);
+    act(() => frame(1000));
+    expect(mount.querySelector('.race-clock')?.textContent).toBe('00:01.40');
+    hidden.mockReturnValue(false);
+    clock.mockReturnValue(10000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    act(() => frame(10050));
+    expect(mount.querySelector('.race-clock')?.textContent).toBe('00:01.60');
+    // Limit work on unusually long frames even if no visibility event fired.
+    act(() => frame(30000));
+    expect(mount.querySelector('.race-clock')?.textContent).toBe('00:03.60');
+  } finally {
+    hidden.mockRestore();
+    clock.mockRestore();
+  }
+});

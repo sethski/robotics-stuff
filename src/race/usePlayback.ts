@@ -43,7 +43,7 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
       for (let i = 0; i < ticks; i++) {
         const next = sim.step();
         trace.record(next);
-        output += next.serial.join('');
+        if (next.serial.length) output = (output + next.serial.join('')).slice(-4096);
         if (next.status !== 'running') {
           setRunning(false);
           break;
@@ -63,9 +63,9 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
     let remaining = 0;
     let raf = requestAnimationFrame(draw);
     function draw(now: number) {
-      // Bound catch-up work after suspended tabs. Physics always advances
-      // in whole ticks, including when the playback speed changes.
-      remaining += Math.min(100, Math.max(now - last, 0)) * speed;
+      // Follow a slow display down to 2 fps. At 4× this bounds a batch at
+      // 100 fixed ticks. Suspended tabs never accumulate simulation time.
+      if (!document.hidden) remaining += Math.min(500, Math.max(now - last, 0)) * speed;
       last = now;
       const ticks = Math.floor(remaining / STEP_MS);
       if (ticks) {
@@ -74,7 +74,14 @@ export function usePlayback(design: RobotDesign, source: string, track: Track, a
       }
       raf = requestAnimationFrame(draw);
     }
-    return () => cancelAnimationFrame(raf);
+    function resetClock() {
+      last = performance.now();
+    }
+    document.addEventListener('visibilitychange', resetClock);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', resetClock);
+    };
   }, [running, speed, advance]);
 
   const failed = !!error || frame?.status === 'failed';
