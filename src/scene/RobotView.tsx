@@ -2,21 +2,16 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { getPart } from '../parts/registry';
 import { worldPosition, worldQuaternion } from '../design/transforms';
 import { isSceneVisible } from '../design/balance';
-import type { PlacedPart, RobotDesign } from '../design/types';
 import { useDesign } from '../state/DesignContext';
 import { CodeableMark } from './CodeableMark';
 import { MountTargets } from './MountTargets';
 import { PartView } from './PartView';
 import { PartLOD } from './PartLOD';
-import { isTap } from './interaction';
+import { isTap, visibleParts } from './interaction';
 import {
   ROBOT_RIDE_HEIGHT_M,
   ROBOT_SPACE_TO_WORLD_QUATERNION,
 } from './robotSpaceAdapter';
-
-export function visibleParts(design: RobotDesign): PlacedPart[] {
-  return design.parts.filter(isSceneVisible);
-}
 
 export function RobotView({ simplified = false }: { simplified?: boolean }) {
   const { design, select, enterCodeFromBoard } = useDesign();

@@ -1,5 +1,28 @@
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { isSceneVisible } from '../design/balance';
+import { worldPosition, worldQuaternion } from '../design/transforms';
+import type { PlacedPart, RobotDesign } from '../design/types';
+import { getPart } from '../parts/registry';
 import type { Footprint, MountSurface } from '../parts/types';
+
+export function visibleParts(design: RobotDesign): PlacedPart[] {
+  return design.parts.filter(isSceneVisible);
+}
+
+export function hostSnapWorldPosition(
+  design: RobotDesign,
+  hostInstanceId: string,
+  hostSnapId: string,
+): Vector3 {
+  const host = design.parts.find((p) => p.instanceId === hostInstanceId);
+  if (!host) return new Vector3();
+  const snap = getPart(host.partId).snaps.find((s) => s.id === hostSnapId);
+  if (!snap) return new Vector3();
+  const local = new Vector3(...snap.position);
+  return local
+    .applyQuaternion(worldQuaternion(design, hostInstanceId))
+    .add(worldPosition(design, hostInstanceId));
+}
 
 export function isTap({ delta, button }: { delta: number; button: number }) {
   return button === 0 && delta <= 4;
