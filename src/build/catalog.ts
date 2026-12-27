@@ -1,5 +1,7 @@
 import type { PlacedPart, RobotDesign } from '../design/types';
 
+import { hardware } from '../engine/simulationHardware';
+
 export const catalog: Record<string, string> = {
   'uno-r3': 'Arduino Uno',
   'chassis-2wd': '2WD Chassis',
@@ -18,8 +20,8 @@ export function partName(part: PlacedPart, design: RobotDesign) {
   }
   const same = design.parts.filter((p) => p.partId === part.partId);
   if (part.partId === 'dc-motor' && part.placement) {
-    const channel = same.filter((p) => p.placement).indexOf(part);
-    if (channel < 2) return (channel === 0 ? 'Left' : 'Right') + ' Motor';
+    const channel = hardware(design).motors.indexOf(part);
+    if (channel >= 0 && channel < 2) return (channel === 0 ? 'Left' : 'Right') + ' Motor';
   }
   return same.length > 1 ? label + ' ' + (same.indexOf(part) + 1) : label;
 }

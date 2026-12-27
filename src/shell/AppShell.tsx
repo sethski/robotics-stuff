@@ -18,6 +18,8 @@ import {
   TriangleAlert,
   Pencil,
 } from 'lucide-react';
+import { seedPlacedStarter } from '../design/seedPlacedStarter';
+import { createEmptyDesign } from '../design/createDesign';
 import { useDesign } from '../state/DesignContext';
 import type { AppMode } from '../design/types';
 import { download, initialSketch, parseProject, type Sketch } from './project';
@@ -78,7 +80,7 @@ export function AppShell({
   run,
   storageFailed,
 }: ShellProps) {
-  const { mode, design, replaceDesign, clearDesign, loadStarter, error, clearError } = useDesign();
+  const { mode, design, openProject, error, clearError, unsaved } = useDesign();
   const [panel, setPanel] = useState<'project' | 'export' | 'help' | 'starter' | 'new' | null>(null);
   const [notice, setNotice] = useState('');
   const [title, setTitle] = useState('');
@@ -105,7 +107,10 @@ export function AppShell({
       if (file.size > 2 * 1024 * 1024) throw new Error('Choose a project under 2 MB.');
       const project = parseProject(await file.text());
       if (!window.confirm('Replace this robot and its sketch with the imported project?')) return;
-      replaceDesign(project.design);
+      if (!openProject(project.design)) {
+        close();
+        return;
+      }
       update(project.sketch);
       navigate('build');
       close();
@@ -199,10 +204,10 @@ export function AppShell({
         </div>
       </header>
       <main className="studio-main">{children}</main>
-      {(notice || error || storageFailed) && (
+      {(notice || error || storageFailed || unsaved) && (
         <div role="alert" className="studio-alert">
           <TriangleAlert size={18} />
-          {notice || error || 'Sketch not saved. Export a copy before leaving.'}
+          {notice || error || 'Unsaved changes. Export your project before leaving.'}
           {(notice || error) && (
             <button
               className="icon"
@@ -290,10 +295,10 @@ export function AppShell({
               className="primary"
               onClick={() => {
                 if (panel === 'starter') {
-                  loadStarter();
+                  if (!openProject(seedPlacedStarter())) return;
                   update(initialSketch);
                 } else {
-                  clearDesign();
+                  if (!openProject(createEmptyDesign())) return;
                   update({ name: 'Untitled robot', source: null });
                 }
                 navigate('build');

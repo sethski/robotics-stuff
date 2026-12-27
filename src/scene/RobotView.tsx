@@ -16,8 +16,10 @@ import {
 } from './robotSpaceAdapter';
 
 function Signals() {
-  const { design } = useDesign();
-  const geometry = useMemo(() => signalGeometry(design), [design]);
+  const { design: { parts } } = useDesign();
+  const geometry = useMemo(
+    () => signalGeometry({ version: 1, parts, selectedInstanceId: null }), [parts],
+  );
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!geometry) return null;
   return (

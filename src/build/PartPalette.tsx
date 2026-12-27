@@ -9,6 +9,7 @@ function Tile({ id, added }: { id: string; added: () => void }) {
   const { addFromPalette, design, select } = useDesign();
   const start = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
+  const [dragging, setDragging] = useState(false);
   const ghost = useRef<HTMLDivElement>(null);
   const chassis = id === 'chassis-2wd' && design.parts.find((p) => p.partId === id);
   function add() {
@@ -21,7 +22,7 @@ function Tile({ id, added }: { id: string; added: () => void }) {
     if (!dragged.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 6) {
       dragged.current = true;
       addFromPalette(id);
-      ghost.current.hidden = false;
+      setDragging(true);
     }
     if (dragged.current)
       ghost.current.style.transform = 'translate(' + (e.clientX - 42) + 'px,' + (e.clientY - 30) + 'px)';
@@ -29,7 +30,7 @@ function Tile({ id, added }: { id: string; added: () => void }) {
   function end(e: PointerEvent<HTMLButtonElement>) {
     if (!start.current) return;
     start.current = null;
-    if (ghost.current) ghost.current.hidden = true;
+    setDragging(false);
     if (!dragged.current) return;
     if (e.type === 'pointerup')
       window.dispatchEvent(
@@ -63,8 +64,8 @@ function Tile({ id, added }: { id: string; added: () => void }) {
         </span>
         {catalog[id]}
       </button>
-      <div className="part-ghost" hidden ref={ghost}>
-        <PartArt partId={id} />
+      <div className="part-ghost" aria-hidden="true" hidden={!dragging} ref={ghost}>
+        {dragging && <PartArt partId={id} />}
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Blocks,
   Box,
-  CheckCircle2,
+  Cable,
   ChevronDown,
   CircleAlert,
   Focus,
@@ -23,6 +23,7 @@ import { readiness } from '../engine/simulationHardware';
 import { isSceneVisible } from '../design/balance';
 import { PartPalette } from './PartPalette';
 import { Assembly } from './Assembly';
+import { Compass } from '../scene/Compass';
 import { Viewport } from '../scene/Viewport';
 import type { CameraView } from '../scene/camera';
 import { partName } from './catalog';
@@ -59,6 +60,8 @@ function Stage({ expand, wide }: { expand: () => void; wide: boolean }) {
   const { design, loadStarter, undo, redo, canUndo, canRedo, autoPlace, removeSelected, select } =
     useDesign();
   const [view, setView] = useState<CameraView>('perspective');
+  const compass = useRef<HTMLCanvasElement>(null);
+  const [signals, setSignals] = useState(true);
   const [grid, setGrid] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [reset, setReset] = useState(0);
@@ -71,7 +74,16 @@ function Stage({ expand, wide }: { expand: () => void; wide: boolean }) {
   }
   return (
     <div className="stage">
-      <Viewport view={view} resetKey={reset} grid={grid} zoom={zoom} />
+      <Viewport view={view} resetKey={reset} grid={grid} zoom={zoom} signals={signals}>
+        <Compass target={compass} />
+      </Viewport>
+      <canvas
+        className="compass"
+        width={176}
+        height={176}
+        ref={compass}
+        aria-label="Robot orientation axes"
+      />
       <div className="stage-upper">
         <div className="tools">
           <Tool label="Undo" disabled={!canUndo} click={undo}>
@@ -132,6 +144,17 @@ function Stage({ expand, wide }: { expand: () => void; wide: boolean }) {
         </div>
       )}
       <div className="stage-lower">
+        <button
+          className="signal-toggle"
+          onClick={() => setSignals(!signals)}
+          aria-pressed={signals}
+          aria-label="Show virtual signal paths"
+          title="Virtual signals only. Purple rings mark simulated motor drivers. Power and ground are hidden."
+        >
+          <Cable size={16} />
+          <span>Signals</span>
+          <i />
+        </button>
         <div className="tools">
           <Tool
             label="Zoom out"
@@ -223,10 +246,7 @@ export function BuildHud() {
       )}
       <div className="build-status">
         {!issues.length ? (
-          <span className="status-good">
-            <CheckCircle2 />
-            Robot ready
-          </span>
+          <span className="status-good">Robot ready</span>
         ) : (
           <button onClick={() => setShowIssues(!showIssues)} aria-expanded={showIssues}>
             <CircleAlert />
