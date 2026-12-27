@@ -12,12 +12,14 @@ export function seedPlacedStarter(): RobotDesign {
   // chassis stays null placement at origin
   d = placeOnSnap(d, byId('wheel-65', 0), chassisId, 'wheel-rl', 'shaft');
   d = placeOnSnap(d, byId('wheel-65', 1), chassisId, 'wheel-rr', 'shaft');
-  d = placeOnGrid(d, byId('uno-r3'), chassisId, 'deck', 0, 0, 0);
-  d = placeOnGrid(d, byId('dc-motor', 0), chassisId, 'deck', 27, 0, 0);
-  d = placeOnGrid(d, byId('dc-motor', 1), chassisId, 'deck', 37, 0, 0);
-  d = placeOnGrid(d, byId('ir-line-pair'), chassisId, 'deck', 27, 8, 0);
-  d = placeOnGrid(d, byId('hc-sr04'), chassisId, 'deck', 0, 21, 0);
-  d = placeOnGrid(d, byId('battery-pack'), chassisId, 'deck', 27, 13, 0);
+  // Motors sit directly inboard of their respective axles. Sensors look
+  // down local -Y, so one quarter turn aims them along the nose (+X).
+  d = placeOnGrid(d, byId('dc-motor', 0), chassisId, 'deck', 13, 29, 0);
+  d = placeOnGrid(d, byId('dc-motor', 1), chassisId, 'deck', 13, 0, 2);
+  d = placeOnGrid(d, byId('uno-r3'), chassisId, 'deck', 16, 8, 2);
+  d = placeOnGrid(d, byId('ir-line-pair'), chassisId, 'deck', 56, 10, 1);
+  d = placeOnGrid(d, byId('hc-sr04'), chassisId, 'deck', 48, 9, 1);
+  d = placeOnGrid(d, byId('battery-pack'), chassisId, 'deck', 0, 7, 1);
   for (const p of d.parts) d = autoAssignPins(d, p.instanceId);
-  return d;
+  return { ...d, selectedInstanceId: null };
 }

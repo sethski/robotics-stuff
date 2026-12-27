@@ -17,3 +17,27 @@ describe('seedPlacedStarter', () => {
     expect(pwms[0]).not.toBe(pwms[1]);
   });
 });
+
+import { Vector3 } from 'three';
+import { worldPosition, worldQuaternion } from '../../src/design/transforms';
+
+it('pairs outward facing motors and wheels on the rear axle and aims the sensors forward', () => {
+  const d = seedPlacedStarter();
+  expect(d.selectedInstanceId).toBeNull();
+  const byId = (id: string) => d.parts.filter((part) => part.partId === id);
+  byId('wheel-65').forEach((wheel, i) => {
+    const motor = byId('dc-motor')[i];
+    const hub = worldPosition(d, wheel.instanceId);
+    const shaft = worldPosition(d, motor.instanceId);
+    const direction = new Vector3(0, 1, 0).applyQuaternion(worldQuaternion(d, motor.instanceId));
+    expect(hub.x).toBeCloseTo(shaft.x, 6);
+    expect(hub.x).toBeLessThan(0);
+    expect(Math.sign(hub.y)).toBe(i === 0 ? 1 : -1);
+    expect(direction.y).toBeCloseTo(Math.sign(hub.y));
+  });
+  for (const sensor of [...byId('hc-sr04'), ...byId('ir-line-pair')]) {
+    const forward = new Vector3(0, -1, 0).applyQuaternion(worldQuaternion(d, sensor.instanceId));
+    expect(forward.x).toBeCloseTo(1);
+    expect(worldPosition(d, sensor.instanceId).x).toBeGreaterThan(0.05);
+  }
+});

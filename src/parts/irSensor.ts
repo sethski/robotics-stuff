@@ -1,5 +1,8 @@
-import * as THREE from 'three';
+import { assembly, box, disc, mm, plate } from '../geometry/machining';
 import type { PartDef, PartPiece } from './types';
+
+export const LEFT_EYE = [0.010, -0.011, 0] as const;
+export const RIGHT_EYE = [-0.010, -0.011, 0] as const;
 
 export interface IrSensorParams {
   boardWidth: number;
@@ -26,28 +29,28 @@ export const irSensor: PartDef<IrSensorParams> = {
     { id: 'gnd', kind: 'ground' },
   ],
   build(params, ctx): PartPiece[] {
-    const halfW = params.boardWidth / 2;
-    const halfH = params.boardHeight / 2;
-    const shape = new THREE.Shape();
-    shape.moveTo(-halfW, -halfH);
-    shape.lineTo(halfW, -halfH);
-    shape.lineTo(halfW, halfH);
-    shape.lineTo(-halfW, halfH);
-    shape.closePath();
-    const board = new THREE.ExtrudeGeometry(shape, {
-      depth: params.boardThickness,
-      bevelEnabled: false,
-    });
-    const pieces: PartPiece[] = [{ name: 'board', geometry: board, material: 'pcb' }];
-    for (const [i, x] of [-0.01, 0.01].entries()) {
-      const eye = new THREE.BoxGeometry(0.005, 0.005, 0.004);
-      eye.translate(x, 0, params.boardThickness + 0.002);
-      pieces.push({ name: `eye-${i}`, geometry: eye, material: 'dark' });
+    const { pieces, add } = assembly();
+    const w = mm(params.boardWidth);
+    const h = mm(params.boardHeight);
+    const t = mm(params.boardThickness);
+    add('board', 'plastic', plate(w, h, t, 1.4), 0, -5, t / 2, 0x006387);
+    for (const eye of [LEFT_EYE, RIGHT_EYE]) {
+      const x = mm(eye[0]);
+      const y = mm(eye[1]);
+      add('detector', 'plastic', plate(8, 3.4, 12, 0.6), x, y, -3, 0x181e22);
+      add('window', 'metal', box(5, 2.6, 1.5), x, y, -9.2, 0x37334a);
+      add('chip', 'plastic', box(6, 4, 2), x, -4, t + 1, 0x19202a);
+      add('indicator', 'accent', disc(1.4, 2, ctx.segments), x, y, 3.7);
       if (ctx.detail === 'high') {
-        const led = new THREE.BoxGeometry(0.003, 0.003, 0.002);
-        led.translate(x, 0.004, params.boardThickness + 0.001);
-        pieces.push({ name: `led-${i}`, geometry: led, material: 'accent' });
+        for (const offset of [-2, 0, 2]) {
+          add('contact', 'metal', box(0.8, 5, 1.2), x + offset, -4, t + 0.4);
+        }
+        add('post', 'metal', disc(1.5, 1, 6), x * 1.65, -5, t + 0.5);
       }
+    }
+    add('plug', 'plastic', box(10.5, 4, 3.5), 0, -4.5, t + 1.75, 0x161821);
+    for (const x of [-3.81, -1.27, 1.27, 3.81]) {
+      add('pin', 'metal', box(0.8, 0.8, 3), x, -4.5, t + 4.7, 0xffbf56);
     }
     return pieces;
   },
