@@ -130,6 +130,17 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       clearDesign: () => commit(createEmptyDesign),
       loadStarter: () => commit(seedPlacedStarter),
       replaceDesign: (next) => commit(() => restore(parseDesign(JSON.stringify(next)))),
+      openProject: (next) => {
+        try {
+          const design = restore(parseDesign(JSON.stringify(next)));
+          // Even identical robots can belong to different projects and sketches.
+          persist({ design, past: [], future: [], error: null });
+          return true;
+        } catch (cause) {
+          report(cause instanceof Error ? cause.message : 'Could not open the robot.');
+          return false;
+        }
+      },
       save: () => persist({ ...current.current, error: null }),
       load: () => {
         let error = 'No robot has been saved yet.';

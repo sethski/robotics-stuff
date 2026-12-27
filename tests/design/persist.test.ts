@@ -6,6 +6,7 @@ import { createEmptyDesign, createStarterDesign, newInstanceId, syncInstanceIdCo
 import { loadDesign, mutateAndPersist, parseDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { placeOnGrid } from '../../src/design/placement';
+import { getPart } from '../../src/parts/registry';
 import type { PlacedPart } from '../../src/design/types';
 
 beforeEach(() => {
@@ -94,6 +95,36 @@ describe('design import', () => {
       ].map((bad) => ({ ...d, parts: [{ ...board, ...bad }] })),
     ];
     for (const bad of invalid) expect(() => parseDesign(JSON.stringify(bad))).toThrow();
+  });
+
+  it('accepts the catalogue dimensions and rejects geometry that would detach mounted parts', () => {
+    const d = seedPlacedStarter();
+    const chassis = d.parts.find((p) => p.partId === 'chassis-2wd')!;
+    chassis.params = getPart(chassis.partId).defaultParams;
+    expect(parseDesign(JSON.stringify(d))).toEqual(d);
+    chassis.params = { ...chassis.params, thickness: 0.04 };
+    expect(() => parseDesign(JSON.stringify(d))).toThrow(/default dimensions/);
+    chassis.params = { pitch: 0.00254 };
+    expect(() => parseDesign(JSON.stringify(d))).toThrow(/default dimensions/);
+  });
+
+  it('accepts the original v1 deck and wheel layout when the chassis grid grows', () => {
+    const d = createStarterDesign();
+    const hostInstanceId = d.parts[0].instanceId;
+    const grid = (col: number, row: number) => ({
+      kind: 'grid' as const, hostInstanceId, surfaceId: 'deck', col, row, rotationSteps: 0,
+    });
+    const snap = (hostSnapId: string) => ({
+      kind: 'snap' as const, hostInstanceId, hostSnapId, partSnapId: 'shaft',
+    });
+    const placements = [
+      null, grid(0, 0), grid(27, 0), grid(37, 0), snap('wheel-rl'), snap('wheel-rr'),
+      grid(27, 8), grid(0, 21), grid(27, 13),
+    ];
+    d.parts.forEach((part, index) => { part.placement = placements[index]; });
+    d.selectedInstanceId = d.parts.at(-1)!.instanceId;
+    saveDesign(d);
+    expect(loadDesign()).toEqual(d);
   });
 
   it('rejects an overlapping deck, cyclic host, occupied shaft and bad pin assignments', () => {
