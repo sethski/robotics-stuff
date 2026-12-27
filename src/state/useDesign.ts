@@ -33,6 +33,8 @@ export interface DesignApi {
   removeSelected: () => void;
   clearDesign: () => void;
   replaceDesign: (next: RobotDesign) => void;
+  /** Start fresh history. Returns false if validation rejected the design. */
+  openProject: (next: RobotDesign) => boolean;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;

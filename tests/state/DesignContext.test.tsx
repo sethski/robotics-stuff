@@ -3,7 +3,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDesign, createStarterDesign } from '../../src/design/createDesign';
-import { loadDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
+import { loadDesign, RECOVERY_KEY, saveDesign, STORAGE_KEY } from '../../src/design/persist';
 import { DesignProvider, useDesign, type DesignApi } from '../../src/state/DesignContext';
 
 let root: Root;
@@ -131,9 +131,60 @@ describe('DesignProvider', () => {
     expect(api.design.parts).toHaveLength(9);
     act(() => api.load());
     expect(localStorage.getItem(STORAGE_KEY)).toBe('{}');
+    expect(localStorage.getItem(RECOVERY_KEY)).toBeNull();
     act(() => api.save());
+    expect(localStorage.getItem(RECOVERY_KEY)).toBe('{}');
     expect(api.error).toBeNull();
     expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('recovers invalid data before the first edit and retries a failed recovery without overwriting it', () => {
+    localStorage.setItem(STORAGE_KEY, 'bad data');
+    mount();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('full'); });
+    act(() => api.clearDesign());
+    expect(api.error).toMatch(/save/);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('bad data');
+    act(() => api.addFromPalette('chassis-2wd'));
+    expect(loadDesign()).toEqual(api.design);
+    expect(localStorage.getItem(RECOVERY_KEY)).toBe('bad data');
+    act(() => api.addFromPalette('dc-motor'));
+    expect(localStorage.getItem(RECOVERY_KEY)).toBe('bad data');
+  });
+
+  it('does not carry undo or redo into a different project, even with the same design', () => {
+    mount();
+    act(() => {
+      api.clearDesign();
+      api.loadStarter();
+      api.undo();
+    });
+    expect(api.canUndo && api.canRedo).toBe(true);
+    act(() => { expect(api.openProject(createEmptyDesign())).toBe(true); });
+    expect(api.canUndo || api.canRedo).toBe(false);
+    act(() => { api.undo(); api.redo(); });
+    expect(api.design).toEqual(createEmptyDesign());
+    expect(loadDesign()).toEqual(api.design);
+
+    const imported = createStarterDesign();
+    act(() => { expect(api.openProject(imported)).toBe(true); });
+    expect(loadDesign()).toEqual(imported);
+    act(() => api.replaceDesign(createEmptyDesign()));
+    expect(api.canUndo).toBe(true);
+    act(() => api.undo());
+    expect(api.design).toEqual(imported);
+    expect(api.canUndo).toBe(false);
+  });
+
+  it('rejects an invalid project without losing the active project or its history', () => {
+    mount();
+    act(() => api.clearDesign());
+    act(() => {
+      expect(api.openProject({ ...createEmptyDesign(), selectedInstanceId: 'gone' })).toBe(false);
+    });
+    expect(api.error).toMatch(/missing/);
+    expect(api.canUndo).toBe(true);
+    expect(loadDesign()).toEqual(createEmptyDesign());
   });
 
   it('keeps edits and undo available when browser storage fails', () => {
