@@ -1,3 +1,4 @@
+import react from '@vitejs/plugin-react';
 import { readFile, writeFile } from 'node:fs/promises';
 import { build } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -5,7 +6,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 // A separate build for offline distribution. The hosted app stays code-split.
 const { output } = await build({
   configFile: false,
-  plugins: [viteSingleFile()],
+  plugins: [react(), viteSingleFile()],
   publicDir: false,
   build: { write: false },
 });
