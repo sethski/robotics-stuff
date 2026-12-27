@@ -41,7 +41,9 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
   const pins = robotPins(design);
   const leftInput = pinNumber(pins.leftIR);
   const rightInput = pinNumber(pins.rightIR);
-  const echo = pins.echo && pinNumber(pins.echo);
+  const sonarPins = pins.trig && pins.echo
+    ? { trigger: pinNumber(pins.trig), echo: pinNumber(pins.echo) }
+    : undefined;
   const leftOutput = pinNumber(pins.leftMotor);
   const rightOutput = pinNumber(pins.rightMotor);
   const { wheels, sensors, sonars } = hardware(design);
@@ -84,9 +86,8 @@ export function createSimulation(design: RobotDesign, source: string, track: Tra
   function step(): SimulationFrame {
     if (frame.status !== 'running') return frame;
     const inputs = { [leftInput]: frame.leftIR, [rightInput]: frame.rightIR };
-    // The HC-SR04 shim supplies one HIGH echo pulse, in µs, per reading.
-    if (echo !== undefined) inputs[echo] = frame.distanceCm * 58;
-    const { outputs, serial } = board.step(STEP_MS, inputs);
+    const pulse = sonarPins && { ...sonarPins, durationUs: frame.distanceCm * 58 };
+    const { outputs, serial } = board.step(STEP_MS, inputs, pulse);
     const leftPWM = outputs[leftOutput] ?? 0;
     const rightPWM = outputs[rightOutput] ?? 0;
     const left = leftPWM / 255 * FULL_STEP;

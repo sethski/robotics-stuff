@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterDesign } from '../../src/design/createDesign';
 import { nudgeGrid } from '../../src/design/placement';
-import { reassignPin } from '../../src/design/pins';
+import { autoAssignPins, reassignPin } from '../../src/design/pins';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
-import { createSimulation, readiness, starterSketch, STEP_MS } from '../../src/engine/simulation';
+import { createSimulation, readiness, robotPins, starterSketch, STEP_MS } from '../../src/engine/simulation';
 import { makeTrack, STARTER_TRACK } from '../../src/race/track';
 
 const design = seedPlacedStarter();
@@ -26,6 +26,15 @@ describe('build and wiring checks', () => {
       expect(readiness(broken).length).toBeGreaterThan(0);
       expect(() => createSimulation(broken, fullPower, straight)).toThrow();
     }
+  });
+
+  it('keeps left and right motor channels on the same side after replacing a motor', () => {
+    const edited = seedPlacedStarter();
+    const [left] = edited.parts.splice(edited.parts.findIndex(p => p.partId === 'dc-motor'), 1);
+    edited.parts.push({ ...left, instanceId: 'replacement', pinMap: {} });
+    const replacement = autoAssignPins(edited, 'replacement');
+    expect(robotPins(replacement)).toEqual(robotPins(design));
+    expect(run(createSimulation(replacement, starterSketch(design), STARTER_TRACK)).status).toBe('finished');
   });
 
   it('requires both wheels to share an axle', () => {
@@ -134,8 +143,15 @@ describe('race outcomes', () => {
 
   it('measures the front wall on the echo pin and stops at the first collision', () => {
     const track = { ...straight, walls: [{ x: 6, y: 4 }, { x: 4, y: 3 }, { x: 9, y: 4 }] };
-    const echo = design.parts.find(p => p.partId === 'hc-sr04')!.pinMap.echo.slice(1);
-    const source = fullPower.replace('void loop() {', `void loop() { Serial.println(pulseIn(${echo}, HIGH));`);
+    const source = `void setup() { pinMode(2, OUTPUT); pinMode(4, INPUT); }
+void loop() {
+  digitalWrite(2, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(2, LOW);
+  Serial.println(pulseIn(4, HIGH));
+  analogWrite(3, 255);
+  analogWrite(5, 255);
+}`;
     const sim = createSimulation(design, source, track);
     expect(sim.frame.distanceCm).toBeGreaterThan(75);
     expect(sim.frame.distanceCm).toBeLessThan(88);
@@ -146,6 +162,24 @@ describe('race outcomes', () => {
     expect(result.x).toBeLessThanOrEqual(6 - 0.36);
     expect(result.x).toBeGreaterThan(5.5);
     expect(result.distanceCm).toBeLessThan(10);
+  });
+
+  it('separates echo pulses from steady inputs and follows the mapped trigger', () => {
+    const sonar = design.parts.find(p => p.partId === 'hc-sr04')!;
+    const changed = reassignPin(reassignPin(design, sonar.instanceId, 'trig', 'D8'), sonar.instanceId, 'echo', 'D9');
+    const code = `void setup() { pinMode(8, OUTPUT); pinMode(9, INPUT); }
+void loop() {
+  Serial.println(pulseIn(9, HIGH));
+  Serial.println(pulseIn(A0, HIGH));
+  digitalWrite(8, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(8, LOW);
+  Serial.println(pulseIn(9, HIGH));
+  Serial.println(pulseIn(9, HIGH));
+}`;
+    const sim = createSimulation(changed, code, straight);
+    const readings = sim.step().serial.join('').trim().split('\n').map(Number);
+    expect(readings).toEqual([0, 0, sim.frame.distanceCm * 58, 0]);
   });
 
   it('fails at the outer border even when no wall cells are painted', () => {
