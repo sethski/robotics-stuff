@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDesign, newInstanceId } from '../../src/design/createDesign';
+import { createEmptyDesign, createStarterDesign, newInstanceId } from '../../src/design/createDesign';
 import {
+  autoPlacePart,
   canPlaceGrid,
+  listSnapTargets,
   canPlaceSnap,
   placeOnGrid,
   placeOnSnap,
@@ -81,5 +83,38 @@ describe('placement', () => {
     d = placeOnGrid(d, sensorId, chassisId, 'deck', 0, 0, 1);
     expect(canPlaceGrid(d, blockerId, chassisId, 'deck', 0, 15, 0)).toBe(false);
     expect(canPlaceGrid(d, blockerId, chassisId, 'deck', 16, 0, 0)).toBe(true);
+  });
+});
+
+describe('placement safeguards', () => {
+  it('only offers compatible chassis mounts, never self, unknown or guest snaps', () => {
+    const d = createStarterDesign();
+    const [a, b] = d.parts.filter((p) => p.partId === 'wheel-65');
+    const host = d.parts[0].instanceId;
+    const placed = autoPlacePart(d, a.instanceId);
+    expect(canPlaceSnap(placed, b.instanceId, a.instanceId, 'shaft', 'shaft')).toBe(false);
+    expect(canPlaceSnap(placed, a.instanceId, a.instanceId, 'shaft', 'shaft')).toBe(false);
+    expect(canPlaceSnap(placed, a.instanceId, host, 'missing', 'shaft')).toBe(false);
+    expect(listSnapTargets(placed, b.instanceId)).toHaveLength(3);
+    expect(listSnapTargets(placed, host)).toEqual([]);
+    const both = autoPlacePart(placed, b.instanceId);
+    expect(both.parts.find((p) => p.instanceId === b.instanceId)?.placement)
+      .toMatchObject({ hostInstanceId: host, hostSnapId: 'wheel-fr' });
+  });
+
+  it('rejects non-cell coordinates, bad rotations and missing surfaces without throwing', () => {
+    const d = createStarterDesign();
+    const [host, board] = d.parts;
+    for (const [col, row, steps] of [[NaN, 0, 0], [0, 1.5, 0], [0, 0, -1], [0, 0, 4]]) {
+      expect(canPlaceGrid(d, board.instanceId, host.instanceId, 'deck', col, row, steps)).toBe(false);
+    }
+    expect(canPlaceGrid(d, board.instanceId, host.instanceId, 'missing', 0, 0, 0)).toBe(false);
+  });
+
+  it('fills an open deck slot next to a blocker without overlapping', () => {
+    const d = createStarterDesign();
+    const [, board, motor] = d.parts;
+    const placed = autoPlacePart(autoPlacePart(d, board.instanceId), motor.instanceId);
+    expect(placed.parts[2].placement).toMatchObject({ kind: 'grid', col: 27, row: 0 });
   });
 });
