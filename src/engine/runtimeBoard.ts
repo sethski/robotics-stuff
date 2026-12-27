@@ -35,8 +35,11 @@ type Api = {
   run: (board: Board, args: number[], line: number) => number | void;
 };
 
+// Fractional fixed ticks can land just below an integer (e.g. 60 × 1000/60).
+const clockToleranceMs = 1e-6;
+
 export const api = new Map<string, Api>(Object.entries({
-  millis: { arity: [0], run: b => Math.floor(b.time) },
+  millis: { arity: [0], run: b => Math.floor(b.time + clockToleranceMs) },
   digitalRead: {
     arity: [1],
     run(b, [n], line) {
@@ -116,7 +119,7 @@ export function startBoard(globals: Instruction[], setup: Instruction[], loop: I
       if (!Number.isFinite(ms) || ms < 0) throw new SketchError(1, 'Invalid simulation timestep.');
       board.inputs = inputs;
       board.serial = [];
-      while (board.time + 1e-8 >= board.wake) {
+      while (board.time + clockToleranceMs >= board.wake) {
         const program = sections[section];
         if (board.pc < program.length) program[board.pc++](board);
         if (board.pc === program.length) {

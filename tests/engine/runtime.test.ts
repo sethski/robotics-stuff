@@ -79,6 +79,28 @@ describe('Arduino Uno sketch', () => {
     expect(board.step(20, {})).toEqual({outputs: {5:10}, serial: ['80\n']});
   });
 
+  it('agrees with delay at millisecond boundaries on a 60 Hz clock', () => {
+    const board = compileSketch(`
+      void setup() { delay(1000); }
+      void loop() { Serial.println(millis()); }
+    `)();
+    for (let i = 0; i < 60; i++) expect(board.step(1000 / 60, {}).serial).toEqual([]);
+    expect(board.step(1000 / 60, {}).serial).toEqual(['1000\n']);
+  });
+
+  it('reads pullups, active inputs and a missing or late echo', () => {
+    const board = compileSketch(`
+      void setup() { pinMode(4, INPUT_PULLUP); }
+      void loop() {
+        Serial.print(digitalRead(4));
+        Serial.println(pulseIn(8, HIGH, 30000));
+      }
+    `)();
+    expect(board.step(20, {}).serial).toEqual(['1', '0\n']);
+    expect(board.step(20, {4: 0, 8: 30001}).serial).toEqual(['0', '0\n']);
+    expect(board.step(20, {8: 1200}).serial).toEqual(['1', '1200\n']);
+  });
+
   it('uses Arduino integer division, decimal math, analog aliases and echo duration', () => {
     const board = compileSketch(sketch(`
       delayMicroseconds(10);
