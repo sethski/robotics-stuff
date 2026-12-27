@@ -9,7 +9,6 @@ import { useDesign } from '../state/DesignContext';
 import { CELL_CM, STEP_MS, type SensorFault } from '../engine/simulation';
 import { Circuit } from './Circuit';
 import { TrackEditor } from './TrackEditor';
-import type { Scenario } from './useScenario';
 import { makeTrack, STARTER_COURSE, STARTER_TRACK, type Track } from './track';
 import type { Sample } from './trace';
 import { usePlayback } from './usePlayback';
@@ -181,9 +180,8 @@ function Session({ source, autoRun, track, hasSaved, pick, edit, fault, setFault
   );
 }
 
-export function Race({ source, autoRun, scenario }: Props & { scenario: Scenario }) {
-  const { design } = useDesign();
-  const { selection, change } = scenario;
+export function Race({ source, autoRun }: Props) {
+  const { design, selection, changeScenario: change } = useDesign();
   const [editing, setEditing] = useState(false);
   const [start, setStart] = useState(autoRun);
   const { custom, saved, fault = 'none' } = selection;

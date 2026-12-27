@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodeEditor } from '../../src/code/CodeEditor';
-import { saveDesign } from '../../src/design/persist';
+import { seedLegacy } from '../storage';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { DesignProvider } from '../../src/state/DesignContext';
 
@@ -34,7 +34,7 @@ function click(label: string) {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   localStorage.clear();
-  saveDesign(seedPlacedStarter());
+  seedLegacy(seedPlacedStarter());
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

@@ -1,8 +1,14 @@
+import type { Sketch } from '../shell/project';
+import type { TrackSelection } from '../race/track';
 import { createContext, useContext } from 'react';
 import type { AppMode, BoardPinId, RobotDesign } from '../design/types';
 
 export interface DesignApi {
   design: RobotDesign;
+  sketch: Sketch;
+  selection: TrackSelection;
+  updateSketch: (sketch: Sketch) => void;
+  changeScenario: (selection: TrackSelection) => void;
   mode: AppMode;
   setMode: (m: AppMode) => void;
   select: (instanceId: string | null) => void;
@@ -34,7 +40,7 @@ export interface DesignApi {
   clearDesign: () => void;
   replaceDesign: (next: RobotDesign) => void;
   /** Start fresh history. Returns false if validation rejected the design. */
-  openProject: (next: RobotDesign) => boolean;
+  openProject: (next: RobotDesign, sketch?: Sketch, scenario?: TrackSelection) => boolean;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;

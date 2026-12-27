@@ -131,25 +131,19 @@ export function parseCourse(value: unknown): Course {
   throw new Error('Invalid track. Check for duplicate or out-of-range cells.');
 }
 
-export function loadCourse(): TrackSelection {
-  try {
-    const { saved, custom, fault } = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return {
-      saved: saved ? parseCourse(saved) : undefined,
-      custom: !!saved && custom === true,
-      fault: fault === 'left' || fault === 'right' ? fault : undefined,
-    };
-  } catch {
-    // Private browsing or a malformed save must not prevent a race.
-    return { custom: false };
-  }
+export function parseSelection({ saved, custom, fault }: TrackSelection): TrackSelection {
+  if (custom && !saved) throw new Error('Missing custom track.');
+  return {
+    saved: saved ? parseCourse(saved) : undefined,
+    custom: !!saved && custom === true,
+    fault: fault === 'left' || fault === 'right' ? fault : undefined,
+  };
 }
 
-export function saveCourse(saved: Course | undefined, custom: boolean, fault?: SensorFault) {
+export function loadCourse(): TrackSelection {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ saved, custom, fault }));
-    return true;
+    return parseSelection(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
   } catch {
-    return false;
+    return { custom: false };
   }
 }

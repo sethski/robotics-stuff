@@ -251,7 +251,7 @@ test('keeps the unsaved alert after transient errors until a successful autosave
   await page.addInitScript(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'roboarena.design.v1' && !sessionStorage.getItem('retry')) {
+      if (key === 'roboarena.project.v1' && !sessionStorage.getItem('retry')) {
         throw new DOMException('Simulated full storage', 'QuotaExceededError');
       }
       return write.call(this, key, value);

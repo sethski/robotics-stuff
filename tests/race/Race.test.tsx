@@ -3,13 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createEmptyDesign } from '../../src/design/createDesign';
-import { saveDesign } from '../../src/design/persist';
+import { seedLegacy } from '../storage';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { starterSketch } from '../../src/engine/simulation';
 import * as project from '../../src/shell/project';
 import { Race } from '../../src/race/Race';
-import { useScenario } from '../../src/race/useScenario';
-import { loadCourse } from '../../src/race/track';
+import { loadWorkspace } from '../../src/state/workspace';
 import { DesignProvider } from '../../src/state/DesignContext';
 
 let root: Root;
@@ -31,11 +30,8 @@ afterEach(() => {
 });
 
 function render(autoRun = false, design = seedPlacedStarter(), source = starterSketch(design)) {
-  saveDesign(design);
-  function Harness() {
-    return <Race source={source} autoRun={autoRun} scenario={useScenario()} />;
-  }
-  act(() => root.render(<DesignProvider><Harness /></DesignProvider>));
+  seedLegacy(design);
+  act(() => root.render(<DesignProvider><Race source={source} autoRun={autoRun} /></DesignProvider>));
 }
 
 function button(label: string) {
@@ -81,7 +77,7 @@ it('saves a keyboard-placed obstacle and reports the resulting failure', () => {
   const grid = mount.querySelector('[role="application"]')!;
   act(() => { grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
   click('Save track');
-  expect(loadCourse().saved?.walls).toEqual([{ x: 8, y: 5 }]);
+  expect(loadWorkspace()?.selection.saved?.walls).toEqual([{ x: 8, y: 5 }]);
   click('Start race');
   advance(5);
   expect(mount.querySelector('[role="alert"]')?.textContent).toContain('Wall collision');

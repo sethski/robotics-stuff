@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
 import {
-  edit, loadCourse, makeTrack, saveCourse, STARTER_COURSE, STARTER_TRACK,
+  edit, loadCourse, makeTrack, STARTER_COURSE, STARTER_TRACK,
 } from '../../src/race/track';
 
 const straight = { cells: [{ x: 2, y: 3 }, { x: 10, y: 3 }], walls: [] };
@@ -35,9 +35,9 @@ it('protects occupied cells and allows moving either endpoint', () => {
 });
 
 it('remembers which track to run without overwriting the custom course', () => {
-  expect(saveCourse(STARTER_COURSE, true)).toBe(true);
+  localStorage.setItem('roboarena.track.v1', JSON.stringify({ saved: STARTER_COURSE, custom: true }));
   expect(loadCourse()).toEqual({ saved: STARTER_COURSE, custom: true });
-  saveCourse(STARTER_COURSE, false);
+  localStorage.setItem('roboarena.track.v1', JSON.stringify({ saved: STARTER_COURSE, custom: false }));
   expect(loadCourse()).toEqual({ saved: STARTER_COURSE, custom: false });
 });
 
@@ -45,7 +45,7 @@ it('rejects damaged saves, duplicated cells and out-of-grid walls', () => {
   localStorage.setItem('roboarena.track.v1', '{');
   expect(loadCourse()).toEqual({ custom: false });
   for (const p of [straight.cells[0], { x: -1, y: 3 }, { x: 1.5, y: 2 }]) {
-    saveCourse({ ...straight, walls: [p] }, true);
+    localStorage.setItem('roboarena.track.v1', JSON.stringify({ saved: { ...straight, walls: [p] }, custom: true }));
     expect(loadCourse()).toEqual({ custom: false });
   }
 });

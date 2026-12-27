@@ -2,7 +2,10 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createEmptyDesign, newInstanceId, syncInstanceIdCounter } from '../design/createDesign';
 import { autoPlacePart, nudgeGrid, placeOnGrid, placeOnSnap } from '../design/placement';
 import { autoAssignPins, reassignPin } from '../design/pins';
-import { loadDesign, MAX_PARTS, parseDesign, SAVE_ERROR, saveDesign } from '../design/persist';
+import { loadWorkspace, saveWorkspace, SAVE_ERROR, type Workspace } from './workspace';
+import { initialSketch, readSketch } from '../shell/project';
+import { loadCourse } from '../race/track';
+import { MAX_PARTS, parseDesign } from '../design/persist';
 import { seedPlacedStarter } from '../design/seedPlacedStarter';
 import type { AppMode, PlacedPart, RobotDesign } from '../design/types';
 import { getPart, PART_REGISTRY } from '../parts/registry';
@@ -10,8 +13,7 @@ import { DesignContext, type DesignApi } from './useDesign';
 
 const HISTORY_LIMIT = 50;
 
-interface Editor {
-  design: RobotDesign;
+interface Editor extends Workspace {
   past: RobotDesign[];
   future: RobotDesign[];
   unsaved: boolean;
@@ -20,9 +22,10 @@ interface Editor {
 
 function initialEditor(): Editor {
   let error: string | null = null;
-  const saved = loadDesign((message) => { error = message; });
-  if (saved) syncInstanceIdCounter(saved);
-  return { design: saved ?? seedPlacedStarter(), past: [], future: [], unsaved: false, error };
+  const saved = loadWorkspace((message) => { error = message; });
+  if (saved) syncInstanceIdCounter(saved.design);
+  const project = saved ?? { design: seedPlacedStarter(), sketch: readSketch(), selection: loadCourse() };
+  return { ...project, past: [], future: [], unsaved: false, error };
 }
 
 function recordEdit(state: Editor, design: RobotDesign): Editor {
@@ -82,7 +85,7 @@ export function DesignProvider({ children }: { children: ReactNode }) {
     }
 
     function persist(next: Omit<Editor, 'unsaved'>) {
-      const saved = saveDesign(next.design);
+      const saved = saveWorkspace(next);
       publish({ ...next, unsaved: !saved, error: saved ? next.error : SAVE_ERROR });
     }
 
@@ -138,11 +141,14 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       clearDesign: () => commit(createEmptyDesign),
       loadStarter: () => commit(seedPlacedStarter),
       replaceDesign: (next) => commit(() => restore(parseDesign(JSON.stringify(next)))),
-      openProject: (next) => {
+      updateSketch: (sketch) => persist({ ...current.current, sketch, error: null }),
+      changeScenario: (selection) => persist({ ...current.current, selection, error: null }),
+      openProject: (next, sketch = initialSketch, scenario) => {
         try {
           const design = restore(parseDesign(JSON.stringify(next)));
           // Even identical robots can belong to different projects and sketches.
-          persist({ design, past: [], future: [], error: null });
+          const selection = { saved: current.current.selection.saved, custom: false, ...scenario };
+          persist({ design, sketch, selection, past: [], future: [], error: null });
           return true;
         } catch (cause) {
           report(cause instanceof Error ? cause.message : 'Could not open the robot.');
@@ -152,9 +158,9 @@ export function DesignProvider({ children }: { children: ReactNode }) {
       save: () => persist({ ...current.current, error: null }),
       load: () => {
         let error = 'No robot has been saved yet.';
-        const saved = loadDesign((message) => { error = message; });
+        const saved = loadWorkspace((message) => { error = message; });
         if (!saved) return report(error);
-        publish({ ...recordEdit(current.current, restore(saved)), unsaved: false, error: null });
+        publish({ ...recordEdit(current.current, restore(saved.design)), ...saved, unsaved: false, error: null });
       },
       enterCodeFromBoard: (id) => {
         select(id);
@@ -164,23 +170,25 @@ export function DesignProvider({ children }: { children: ReactNode }) {
         const { past, design, future } = current.current;
         const previous = past.at(-1);
         if (previous) {
-          persist({ design: previous, past: past.slice(0, -1), future: [...future, design], error: null });
+          persist({ ...current.current, design: previous, past: past.slice(0, -1), future: [...future, design], error: null });
         }
       },
       redo: () => {
         const { past, design, future } = current.current;
         const next = future.at(-1);
         if (next) {
-          persist({ design: next, past: [...past, design], future: future.slice(0, -1), error: null });
+          persist({ ...current.current, design: next, past: [...past, design], future: future.slice(0, -1), error: null });
         }
       },
       clearError: () => report(null),
-    } satisfies Omit<DesignApi, 'design' | 'mode' | 'canUndo' | 'canRedo' | 'unsaved' | 'error'>;
+    } satisfies Omit<DesignApi, keyof Workspace | 'mode' | 'canUndo' | 'canRedo' | 'unsaved' | 'error'>;
   }, []);
 
   const value = useMemo<DesignApi>(() => ({
     ...commands,
     design: editor.design,
+    sketch: editor.sketch,
+    selection: editor.selection,
     mode,
     error: editor.error,
     unsaved: editor.unsaved,

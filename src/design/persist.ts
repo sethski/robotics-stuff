@@ -3,10 +3,7 @@ import { canPlaceGrid, canPlaceSnap } from './placement';
 import { reassignPin } from './pins';
 import type { RobotDesign } from './types';
 
-export const STORAGE_KEY = 'roboarena.design.v1';
-export const RECOVERY_KEY = `${STORAGE_KEY}.recovery`;
 export const MAX_PARTS = 512;
-export const SAVE_ERROR = 'Could not save to this browser. Export your design to keep your changes.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,41 +85,4 @@ export function parseDesign(text: string): RobotDesign {
     }
   }
   return design;
-}
-
-// Only create a recovery copy when a write would replace an unreadable save.
-// If storage rejects the backup, keep the original and report a failed save.
-let unreadableSave: string | null = null;
-
-export function saveDesign(design: RobotDesign): boolean {
-  try {
-    const storage = globalThis.localStorage;
-    if (unreadableSave !== null && storage.getItem(STORAGE_KEY) === unreadableSave) {
-      storage.setItem(RECOVERY_KEY, unreadableSave);
-    }
-    storage.setItem(STORAGE_KEY, JSON.stringify(design));
-    unreadableSave = null;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function loadDesign(onError?: (message: string) => void): RobotDesign | null {
-  let raw: string | null;
-  try {
-    raw = globalThis.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    onError?.('Browser storage is unavailable. Export your design to keep your changes.');
-    return null;
-  }
-  unreadableSave = null;
-  if (raw === null) return null;
-  try {
-    return parseDesign(raw);
-  } catch {
-    unreadableSave = raw;
-    onError?.('The saved robot is invalid. Its original data will be kept for recovery.');
-    return null;
-  }
 }

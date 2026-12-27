@@ -10,7 +10,7 @@ export interface Sketch {
 
 export const initialSketch: Sketch = { name: 'Line Follower', source: null };
 
-function isSketch(value: unknown): value is Sketch {
+export function isSketch(value: unknown): value is Sketch {
   if (!value || typeof value !== 'object') return false;
   const { name, source } = value as Partial<Sketch>;
   return (
@@ -31,15 +31,6 @@ export function readSketch(): Sketch {
     /* Storage is optional, edits still work in memory. */
   }
   return initialSketch;
-}
-
-export function saveSketch(sketch: Sketch) {
-  try {
-    localStorage.setItem(STORAGE, JSON.stringify(sketch));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 interface Project {

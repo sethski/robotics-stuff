@@ -3,7 +3,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDesign, createStarterDesign, newInstanceId, syncInstanceIdCounter } from '../../src/design/createDesign';
-import { loadDesign, parseDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
+import { parseDesign } from '../../src/design/persist';
+import { LEGACY_KEY as STORAGE_KEY } from '../../src/state/workspace';
+import { seedLegacy, savedDesign } from '../storage';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { getPart } from '../../src/parts/registry';
 import type { PlacedPart } from '../../src/design/types';
@@ -15,13 +17,13 @@ beforeEach(() => {
 describe('persist', () => {
   it('round-trips a design through localStorage', () => {
     const original = createStarterDesign();
-    saveDesign(original);
+    seedLegacy(original);
     expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy();
-    expect(loadDesign()?.parts).toHaveLength(original.parts.length);
+    expect(savedDesign()?.parts).toHaveLength(original.parts.length);
   });
 
   it('returns null when empty', () => {
-    expect(loadDesign()).toBeNull();
+    expect(savedDesign()).toBeNull();
   });
 });
 
@@ -54,7 +56,7 @@ describe('design import', () => {
       expect(() => parseDesign(text)).toThrow();
       localStorage.setItem(STORAGE_KEY, text);
       const onError = vi.fn();
-      expect(loadDesign(onError)).toBeNull();
+      expect(savedDesign(onError)).toBeNull();
       expect(onError).toHaveBeenCalledOnce();
       expect(localStorage.getItem(STORAGE_KEY)).toBe(text);
     },
@@ -102,8 +104,8 @@ describe('design import', () => {
     ];
     d.parts.forEach((part, index) => { part.placement = placements[index]; });
     d.selectedInstanceId = d.parts.at(-1)!.instanceId;
-    saveDesign(d);
-    expect(loadDesign()).toEqual(d);
+    seedLegacy(d);
+    expect(savedDesign()).toEqual(d);
   });
 
   it('rejects an overlapping deck, cyclic host, occupied shaft and bad pin assignments', () => {

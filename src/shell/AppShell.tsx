@@ -22,8 +22,8 @@ import { seedPlacedStarter } from '../design/seedPlacedStarter';
 import { createEmptyDesign } from '../design/createDesign';
 import { useDesign } from '../state/DesignContext';
 import type { AppMode } from '../design/types';
-import { download, initialSketch, parseProject, serializeProject, type Sketch } from './project';
-import type { Scenario } from '../race/useScenario';
+import { download, initialSketch, parseProject, serializeProject } from './project';
+import { recoveryCopy } from '../state/workspace';
 import './shell.css';
 
 const modes = [
@@ -33,11 +33,7 @@ const modes = [
 ] as const;
 
 interface ShellProps {
-  scenario: Scenario;
-  sketch: Sketch;
   source: string;
-  storageFailed: boolean;
-  update: (sketch: Sketch) => void;
   navigate: (next: AppMode) => void;
   run: () => void;
   children: ReactNode;
@@ -73,21 +69,14 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   );
 }
 
-export function AppShell({
-  scenario,
-  sketch,
-  source,
-  update,
-  children,
-  navigate,
-  run,
-  storageFailed,
-}: ShellProps) {
-  const { mode, design, openProject, error, clearError, unsaved } = useDesign();
+export function AppShell({ source, children, navigate, run }: ShellProps) {
+  const { mode, design, openProject, error, clearError, unsaved, sketch, updateSketch, selection } =
+    useDesign();
   const [panel, setPanel] = useState<'project' | 'export' | 'help' | 'starter' | 'new' | null>(null);
   const [notice, setNotice] = useState('');
   const [title, setTitle] = useState('');
   const close = () => setPanel(null);
+  const recovery = panel === 'project' ? recoveryCopy() : null;
   const basename = sketch.name.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48) || 'RoboArena';
   useEffect(() => {
     if (!notice && !error) return;
@@ -113,12 +102,10 @@ export function AppShell({
         ? 'robot, sketch and saved custom track'
         : 'robot and sketch';
       if (!window.confirm('Replace the current ' + contents + ' with the imported project?')) return;
-      if (!openProject(project.design)) {
+      if (!openProject(project.design, project.sketch, project.scenario)) {
         close();
         return;
       }
-      scenario.open(project.scenario);
-      update(project.sketch);
       navigate('build');
       close();
     } catch (e) {
@@ -133,11 +120,7 @@ export function AppShell({
   async function exportFile(kind: 'project' | 'ino' | 'svg' | 'csv') {
     try {
       if (kind === 'project')
-        download(
-          basename + '.json',
-          serializeProject(design, sketch, scenario.selection),
-          'application/json',
-        );
+        download(basename + '.json', serializeProject(design, sketch, selection), 'application/json');
       else if (kind === 'ino') download(basename + '.ino', source, 'text/plain');
       else {
         const { wiringSvg, partsCsv } = await import('../export/files');
@@ -211,7 +194,7 @@ export function AppShell({
         </div>
       </header>
       <main className="studio-main">{children}</main>
-      {(notice || error || storageFailed || unsaved || scenario.unsaved) && (
+      {(notice || error || unsaved) && (
         <div role="alert" className="studio-alert">
           <TriangleAlert size={18} />
           {notice || error || 'Unsaved changes. Export your project before leaving.'}
@@ -235,7 +218,7 @@ export function AppShell({
             onSubmit={(e) => {
               e.preventDefault();
               if (title.trim()) {
-                update({ ...sketch, name: title.trim() });
+                updateSketch({ ...sketch, name: title.trim() });
                 close();
               }
             }}
@@ -256,6 +239,14 @@ export function AppShell({
             Changes save in this browser. Export a project to keep your robot, sketch and active race
             settings.
           </p>
+          {recovery !== null && (
+            <button
+              className="studio-option"
+              onClick={() => download('recovery.json', recovery, 'application/json')}
+            >
+              <Download /> Download recovery copy
+            </button>
+          )}
           <button className="studio-option" onClick={() => setPanel('new')}>
             <Plus />
             New empty project
@@ -302,13 +293,11 @@ export function AppShell({
               className="primary"
               onClick={() => {
                 if (panel === 'starter') {
-                  if (!openProject(seedPlacedStarter())) return;
-                  update(initialSketch);
+                  if (!openProject(seedPlacedStarter(), initialSketch)) return;
                 } else {
-                  if (!openProject(createEmptyDesign())) return;
-                  update({ name: 'Untitled robot', source: null });
+                  if (!openProject(createEmptyDesign(), { name: 'Untitled robot', source: null }))
+                    return;
                 }
-                scenario.open();
                 navigate('build');
                 close();
               }}

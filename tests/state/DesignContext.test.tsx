@@ -3,7 +3,8 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDesign, createStarterDesign } from '../../src/design/createDesign';
-import { loadDesign, RECOVERY_KEY, saveDesign, STORAGE_KEY } from '../../src/design/persist';
+import { savedDesign, seedLegacy } from '../storage';
+import { loadWorkspace, LEGACY_KEY as STORAGE_KEY, RECOVERY_KEY } from '../../src/state/workspace';
 import { DesignProvider, useDesign, type DesignApi } from '../../src/state/DesignContext';
 
 let root: Root;
@@ -42,13 +43,13 @@ describe('DesignProvider', () => {
     expect(api.design).toEqual(createEmptyDesign());
     act(() => api.loadStarter());
     expect(api.design.parts.filter((p) => p.placement)).toHaveLength(8);
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
     act(() => api.undo());
-    expect(loadDesign()).toEqual(createEmptyDesign());
+    expect(savedDesign()).toEqual(createEmptyDesign());
   });
 
   it('persists manual placement on the deck without an explicit save', () => {
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     mount();
     act(() => {
       api.addFromPalette('chassis-2wd');
@@ -56,13 +57,13 @@ describe('DesignProvider', () => {
     });
     const [host, battery] = api.design.parts;
     act(() => api.placeGrid(battery.instanceId, host.instanceId, 'deck', 10, 10, 0));
-    expect(loadDesign()?.parts[1].placement).toEqual({
+    expect(savedDesign()?.parts[1].placement).toEqual({
       kind: 'grid', hostInstanceId: host.instanceId, surfaceId: 'deck', col: 10, row: 10, rotationSteps: 0,
     });
   });
 
   it('places and wires the latest selection, and persists undo and redo across batched edits', () => {
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     mount();
     act(() => {
       api.addFromPalette('chassis-2wd');
@@ -73,10 +74,10 @@ describe('DesignProvider', () => {
     expect(mounted.parts[1].placement).toMatchObject({ kind: 'grid', col: 0, row: 0 });
     expect(mounted.parts[1].pinMap.pwm).toBe('D3');
     act(() => api.undo());
-    expect(loadDesign()?.parts[1].placement).toBeNull();
+    expect(savedDesign()?.parts[1].placement).toBeNull();
     expect(api.canRedo).toBe(true);
     act(() => api.redo());
-    expect(loadDesign()).toEqual(mounted);
+    expect(savedDesign()).toEqual(mounted);
     act(() => {
       api.rotateSelected(-1);
       api.nudge(1, 0);
@@ -102,7 +103,7 @@ describe('DesignProvider', () => {
     act(() => api.removeSelected());
     expect(api.design.parts).toHaveLength(8);
     expect(api.design.parts.every((p) => p.placement === null)).toBe(true);
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
     act(() => api.undo());
     expect(api.design).toEqual(original);
     expect(api.canUndo).toBe(false);
@@ -123,7 +124,7 @@ describe('DesignProvider', () => {
     expect(api.error).toMatch(/unique/);
     expect(api.design).toEqual(original);
     expect(api.canUndo).toBe(false);
-    expect(loadDesign()).toBeNull();
+    expect(savedDesign()).toBeNull();
   });
 
   it('validates replacements, restores loaded IDs and avoids retaining mutable input references', () => {
@@ -135,7 +136,7 @@ describe('DesignProvider', () => {
     expect(api.design.parts).toHaveLength(9);
     act(() => api.addFromPalette('dc-motor'));
     expect(parseInt(api.design.selectedInstanceId!.split('_')[1], 36)).toBeGreaterThan(parseInt('zzzz', 36));
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
   });
 
   it('leaves unreadable data untouched until the user saves a change', () => {
@@ -149,7 +150,7 @@ describe('DesignProvider', () => {
     act(() => api.save());
     expect(localStorage.getItem(RECOVERY_KEY)).toBe('{}');
     expect(api.error).toBeNull();
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
   });
 
   it('recovers invalid data before the first edit and retries a failed recovery without overwriting it', () => {
@@ -160,7 +161,7 @@ describe('DesignProvider', () => {
     expect(api.error).toMatch(/save/);
     expect(localStorage.getItem(STORAGE_KEY)).toBe('bad data');
     act(() => api.addFromPalette('chassis-2wd'));
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
     expect(localStorage.getItem(RECOVERY_KEY)).toBe('bad data');
     act(() => api.addFromPalette('dc-motor'));
     expect(localStorage.getItem(RECOVERY_KEY)).toBe('bad data');
@@ -178,11 +179,11 @@ describe('DesignProvider', () => {
     expect(api.canUndo || api.canRedo).toBe(false);
     act(() => { api.undo(); api.redo(); });
     expect(api.design).toEqual(createEmptyDesign());
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
 
     const imported = createStarterDesign();
     act(() => { expect(api.openProject(imported)).toBe(true); });
-    expect(loadDesign()).toEqual(imported);
+    expect(savedDesign()).toEqual(imported);
     act(() => api.replaceDesign(createEmptyDesign()));
     expect(api.canUndo).toBe(true);
     act(() => api.undo());
@@ -198,7 +199,7 @@ describe('DesignProvider', () => {
     });
     expect(api.error).toMatch(/missing/);
     expect(api.canUndo).toBe(true);
-    expect(loadDesign()).toEqual(createEmptyDesign());
+    expect(savedDesign()).toEqual(createEmptyDesign());
   });
 
   it('keeps edits and undo available when browser storage fails', () => {
@@ -223,11 +224,11 @@ describe('DesignProvider', () => {
     act(() => api.save());
     expect(api.unsaved).toBe(false);
     expect(api.error).toBeNull();
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
   });
 
   it('marks edits saved after restoring the stored design even if writes remain blocked', () => {
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     mount();
     expect(api.unsaved).toBe(false);
     const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
@@ -242,11 +243,11 @@ describe('DesignProvider', () => {
     writes.mockRestore();
     act(() => api.addFromPalette('wheel-65'));
     expect(api.unsaved).toBe(false);
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
   });
 
   it('leaves a wheel in the tray if there is no chassis or no free mount', () => {
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     mount();
     act(() => {
       api.addFromPalette('wheel-65');
@@ -267,7 +268,7 @@ describe('DesignProvider', () => {
   });
 
   it('reports exhausted pins without discarding the new part or duplicating a signal', () => {
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     mount();
     act(() => {
       api.addFromPalette('chassis-2wd');
@@ -285,13 +286,13 @@ describe('DesignProvider', () => {
     expect(sensor.pinMap.vcc).toBe('5V');
     act(() => api.reassignPin('left', 'A0'));
     expect(api.error).toMatch(/already in use/);
-    expect(loadDesign()).toEqual(api.design);
+    expect(savedDesign()).toEqual(api.design);
   });
 
   it('loads a saved edit without adding repeated loads to undo history', () => {
     mount();
     const original = api.design;
-    saveDesign(createEmptyDesign());
+    seedLegacy(createEmptyDesign());
     act(() => {
       api.load();
       api.load();
@@ -300,4 +301,26 @@ describe('DesignProvider', () => {
     act(() => api.undo());
     expect(api.design).toEqual(original);
   });
+});
+
+it('commits the robot, sketch and course together across failed project replacements', () => {
+  mount();
+  const sketch = { name: 'Original', source: 'void setup() {} void loop() {}' };
+  const scenario = { custom: true, saved: { cells: [{x:1,y:2}, {x:5,y:2}], walls: [] }, fault: 'left' as const };
+  act(() => api.openProject(api.design, sketch, scenario));
+  const previous = loadWorkspace()!;
+  const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage full', 'QuotaExceededError');
+  });
+  const replacement = { name: 'New student', source: null };
+  act(() => api.openProject(createEmptyDesign(), replacement));
+  expect(writes).toHaveBeenCalledOnce();
+  expect(api.unsaved).toBe(true);
+  expect(loadWorkspace()).toEqual(previous);
+  expect(api.sketch.name).toBe(replacement.name);
+  writes.mockRestore();
+  act(() => api.addFromPalette('chassis-2wd'));
+  expect(api.unsaved).toBe(false);
+  expect(loadWorkspace()).toEqual({ design: api.design, sketch: replacement,
+    selection: { custom: false, saved: scenario.saved } });
 });
