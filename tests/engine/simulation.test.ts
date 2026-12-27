@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { createStarterDesign } from '../../src/design/createDesign';
+import { reassignPin } from '../../src/design/pins';
+import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
+import { createSimulation, readiness, starterSketch, STEP_MS } from '../../src/engine/simulation';
+import { makeTrack, STARTER_TRACK } from '../../src/race/track';
+
+const design = seedPlacedStarter();
+const straight = makeTrack({ cells: [{ x: 2, y: 4 }, { x: 12, y: 4 }], walls: [] });
+const fullPower = `void setup() { pinMode(3, OUTPUT); pinMode(5, OUTPUT); }
+void loop() { analogWrite(3, 255); analogWrite(5, 255); }`;
+
+function run(sim: ReturnType<typeof createSimulation>) {
+  for (let i = 0; i < 6000 && sim.frame.status === 'running'; i++) sim.step();
+  return sim.frame;
+}
+
+describe('build and wiring checks', () => {
+  it('requires placed hardware and compatible signal, power and ground pins', () => {
+    expect(readiness(design)).toEqual([]);
+    expect(readiness(createStarterDesign()).length).toBeGreaterThan(0);
+    for (const fault of [{ pwm: 'A0' }, { pwm: 'D5' }, { gnd: undefined }]) {
+      const broken = seedPlacedStarter();
+      Object.assign(broken.parts.find(p => p.partId === 'dc-motor')!.pinMap, fault);
+      expect(readiness(broken).length).toBeGreaterThan(0);
+      expect(() => createSimulation(broken, fullPower, straight)).toThrow();
+    }
+  });
+
+  it('requires both wheels to share an axle', () => {
+    const broken = seedPlacedStarter();
+    const wheel = broken.parts.find(p => p.partId === 'wheel-65')!;
+    if (wheel.placement?.kind === 'snap') wheel.placement.hostSnapId = 'wheel-fl';
+    expect(readiness(broken).join()).toMatch(/axle/i);
+  });
+});
+
+describe('closed-loop line following', () => {
+  it('completes the prebuilt course deterministically with actual PWM and IR feedback', () => {
+    const source = starterSketch(design);
+    const sim = createSimulation(design, source, STARTER_TRACK);
+    const start = sim.frame;
+    let leftTurn = false;
+    let rightTurn = false;
+    for (let i = 0; i < 6000 && sim.frame.status === 'running'; i++) {
+      const { leftPWM, rightPWM } = sim.step();
+      leftTurn ||= leftPWM < rightPWM;
+      rightTurn ||= rightPWM < leftPWM;
+    }
+    expect(start.elapsedMs).toBe(0);
+    expect(leftTurn && rightTurn).toBe(true);
+    expect(sim.frame).toMatchObject({ status: 'finished', progress: 1, offTrack: 0, collisions: 0 });
+    expect(run(createSimulation(design, source, STARTER_TRACK))).toEqual(sim.frame);
+    expect(sim.step()).toEqual(sim.frame);
+  });
+
+  it('reads and writes through remapped pins, without changing existing source', () => {
+    const motor = design.parts.find(p => p.partId === 'dc-motor')!;
+    const ir = design.parts.find(p => p.partId === 'ir-line-pair')!;
+    const changed = reassignPin(reassignPin(design, motor.instanceId, 'pwm', 'D10'), ir.instanceId, 'left', 'A4');
+    const source = starterSketch(changed);
+    expect(source).toContain('LEFT_MOTOR = 10');
+    expect(source).toContain('LEFT_IR = A4');
+    expect(run(createSimulation(changed, source, STARTER_TRACK)).status).toBe('finished');
+    const oldCode = createSimulation(changed, starterSketch(design), STARTER_TRACK);
+    expect(oldCode.step().leftPWM).toBe(0);
+    expect(run(oldCode).status).toBe('failed');
+  });
+});
+
+describe('race outcomes', () => {
+  it('advances by fixed steps and times out without motor commands', () => {
+    const sim = createSimulation(design, 'void setup() {} void loop() {}', straight);
+    expect(sim.step().elapsedMs).toBe(STEP_MS);
+    expect(run(sim)).toMatchObject({ x: 2.5, y: 4.5, progress: 0, status: 'failed', elapsedMs: 90000 });
+  });
+
+  it('cannot shortcut the finish by driving straight across an earlier bend', () => {
+    const course = makeTrack({
+      cells: [{ x: 1, y: 2 }, { x: 5, y: 2 }, { x: 5, y: 6 }, { x: 10, y: 6 }, { x: 10, y: 2 }],
+      walls: [],
+    });
+    const result = run(createSimulation(design, fullPower, course));
+    expect(result.status).toBe('failed');
+    expect(result.offTrack).toBe(1);
+    expect(result.progress).toBeLessThan(0.5);
+  });
+
+  it('measures the front wall on the echo pin and stops at the first collision', () => {
+    const track = { ...straight, walls: [{ x: 6, y: 4 }, { x: 4, y: 3 }, { x: 9, y: 4 }] };
+    const echo = design.parts.find(p => p.partId === 'hc-sr04')!.pinMap.echo.slice(1);
+    const source = fullPower.replace('void loop() {', `void loop() { Serial.println(pulseIn(${echo}, HIGH));`);
+    const sim = createSimulation(design, source, track);
+    expect(sim.frame.distanceCm).toBeGreaterThan(75);
+    expect(sim.frame.distanceCm).toBeLessThan(88);
+    const distance = sim.frame.distanceCm;
+    expect(Number(sim.step().serial.join('')) / 58).toBeCloseTo(distance, 0);
+    const result = run(sim);
+    expect(result).toMatchObject({ status: 'failed', collisions: 1 });
+    expect(result.x).toBeLessThanOrEqual(6 - 0.36);
+    expect(result.x).toBeGreaterThan(5.5);
+    expect(result.distanceCm).toBeLessThan(10);
+  });
+
+  it('fails at the outer border even when no wall cells are painted', () => {
+    const track = { ...straight, points: [straight.points[0], { x: 21, y: 4.5 }] };
+    expect(run(createSimulation(design, fullPower, track))).toMatchObject({ status: 'failed', collisions: 1 });
+  });
+});
