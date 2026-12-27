@@ -3,6 +3,20 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /three[\\/]build[\\/]three\.core/, priority: 2 },
+            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom)[\\/]/ },
+            { name: 'renderer', test: /three[\\/]build[\\/]three\.module/ },
+            { name: 'syntax', test: /[\\/]@lezer[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({
