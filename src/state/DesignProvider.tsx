@@ -1,0 +1,172 @@
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { createEmptyDesign, newInstanceId, syncInstanceIdCounter } from '../design/createDesign';
+import { autoPlacePart, nudgeGrid, placeOnGrid, placeOnSnap } from '../design/placement';
+import { autoAssignPins, reassignPin } from '../design/pins';
+import { loadDesign, MAX_PARTS, parseDesign, SAVE_ERROR, saveDesign } from '../design/persist';
+import { seedPlacedStarter } from '../design/seedPlacedStarter';
+import type { AppMode, PlacedPart, RobotDesign } from '../design/types';
+import { getPart, PART_REGISTRY } from '../parts/registry';
+import { DesignContext, type DesignApi } from './useDesign';
+
+const HISTORY_LIMIT = 50;
+
+interface Editor {
+  design: RobotDesign;
+  past: RobotDesign[];
+  future: RobotDesign[];
+  error: string | null;
+}
+
+function initialEditor(): Editor {
+  let error: string | null = null;
+  const saved = loadDesign((message) => { error = message; });
+  if (saved) syncInstanceIdCounter(saved);
+  return { design: saved ?? seedPlacedStarter(), past: [], future: [], error };
+}
+
+function selectedPart(design: RobotDesign): PlacedPart {
+  const part = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
+  if (!part) throw new Error('Select a part first.');
+  return part;
+}
+
+function addPart(design: RobotDesign, partId: string): RobotDesign {
+  if (!Object.hasOwn(PART_REGISTRY, partId)) throw new Error('Unknown part.');
+  if (partId === 'chassis-2wd' && design.parts.some((p) => p.partId === partId)) {
+    throw new Error('This robot already has a chassis.');
+  }
+  if (design.parts.length >= MAX_PARTS) throw new Error(`Designs support up to ${MAX_PARTS} parts.`);
+  const instanceId = newInstanceId(partId, design);
+  const part = { instanceId, partId, params: {}, placement: null, pinMap: {} };
+  return { ...design, parts: [...design.parts, part], selectedInstanceId: instanceId };
+}
+
+function removePart(design: RobotDesign): RobotDesign {
+  const { instanceId } = selectedPart(design);
+  // Return dependent parts to the tray when their chassis is removed.
+  const parts = design.parts
+    .filter((p) => p.instanceId !== instanceId)
+    .map((p) => p.placement?.hostInstanceId === instanceId ? { ...p, placement: null } : p);
+  return { ...design, parts, selectedInstanceId: null };
+}
+
+function rotatePart(design: RobotDesign, delta: number): RobotDesign {
+  const { instanceId, placement } = selectedPart(design);
+  if (placement?.kind !== 'grid') throw new Error('Only deck parts can rotate.');
+  const { hostInstanceId, surfaceId, col, row, rotationSteps } = placement;
+  const steps = ((rotationSteps + delta) % 4 + 4) % 4;
+  return placeOnGrid(design, instanceId, hostInstanceId, surfaceId, col, row, steps);
+}
+
+export function DesignProvider({ children }: { children: ReactNode }) {
+  const [editor, setEditor] = useState(initialEditor);
+  const [mode, setMode] = useState<AppMode>('build');
+  // Commands in one event (e.g. add, then place) need the latest snapshot even
+  // before React renders. Keep storage writes out of replayable state updaters.
+  const current = useRef(editor);
+
+  const commands = useMemo(() => {
+    function publish(next: Editor) {
+      current.current = next;
+      setEditor(next);
+    }
+
+    function report(error: string | null) {
+      publish({ ...current.current, error });
+    }
+
+    function persist(next: Editor) {
+      publish(saveDesign(next.design) ? next : { ...next, error: SAVE_ERROR });
+    }
+
+    function commit(mutate: (d: RobotDesign) => RobotDesign, wire = false) {
+      const { design, past } = current.current;
+      try {
+        let next = mutate(design);
+        let error = null;
+        if (wire) {
+          next = autoAssignPins(next, selectedPart(next).instanceId);
+          const part = selectedPart(next);
+          if (getPart(part.partId).pins.some((pin) => !part.pinMap[pin.id])) {
+            error = 'Some pins remain unassigned. Free a compatible board pin and try again.';
+          }
+        }
+        if (next === design || JSON.stringify(next) === JSON.stringify(design)) return report(error);
+        persist({ design: next, past: [...past, design].slice(-HISTORY_LIMIT), future: [], error });
+      } catch (cause) {
+        report(cause instanceof Error ? cause.message : 'Could not edit the robot.');
+      }
+    }
+
+    function select(instanceId: string | null) {
+      const state = current.current;
+      if (instanceId !== null && !state.design.parts.some((p) => p.instanceId === instanceId)) {
+        return report('The selected part is missing.');
+      }
+      publish({ ...state, design: { ...state.design, selectedInstanceId: instanceId } });
+    }
+
+    function restore(next: RobotDesign) {
+      syncInstanceIdCounter(next);
+      return next;
+    }
+
+    return {
+      setMode,
+      select,
+      addFromPalette: (partId) => commit((d) => addPart(d, partId)),
+      placeSnap: (...args) => commit((d) => placeOnSnap(d, ...args), true),
+      placeGrid: (...args) => commit((d) => placeOnGrid(d, ...args), true),
+      autoPlace: () => commit((d) => autoPlacePart(d, selectedPart(d).instanceId), true),
+      nudge: (col, row) => commit((d) => {
+        const part = selectedPart(d);
+        if (part.placement?.kind !== 'grid') throw new Error('Only deck parts can move by a cell.');
+        return nudgeGrid(d, part.instanceId, col, row);
+      }),
+      rotateSelected: (delta) => commit((d) => rotatePart(d, delta)),
+      reassignPin: (pin, board) => commit((d) => reassignPin(d, selectedPart(d).instanceId, pin, board)),
+      autoAssign: () => commit((d) => d, true),
+      removeSelected: () => commit(removePart),
+      clearDesign: () => commit(createEmptyDesign),
+      loadStarter: () => commit(seedPlacedStarter),
+      replaceDesign: (next) => commit(() => restore(parseDesign(JSON.stringify(next)))),
+      save: () => persist({ ...current.current, error: null }),
+      load: () => {
+        let error = 'No robot has been saved yet.';
+        const saved = loadDesign((message) => { error = message; });
+        if (saved) commit(() => restore(saved));
+        else report(error);
+      },
+      enterCodeFromBoard: (id) => {
+        select(id);
+        setMode('code');
+      },
+      undo: () => {
+        const { past, design, future } = current.current;
+        const previous = past.at(-1);
+        if (previous) {
+          persist({ design: previous, past: past.slice(0, -1), future: [...future, design], error: null });
+        }
+      },
+      redo: () => {
+        const { past, design, future } = current.current;
+        const next = future.at(-1);
+        if (next) {
+          persist({ design: next, past: [...past, design], future: future.slice(0, -1), error: null });
+        }
+      },
+      clearError: () => report(null),
+    } satisfies Omit<DesignApi, 'design' | 'mode' | 'canUndo' | 'canRedo' | 'error'>;
+  }, []);
+
+  const value = useMemo<DesignApi>(() => ({
+    ...commands,
+    design: editor.design,
+    mode,
+    error: editor.error,
+    canUndo: editor.past.length > 0,
+    canRedo: editor.future.length > 0,
+  }), [commands, editor, mode]);
+
+  return <DesignContext.Provider value={value}>{children}</DesignContext.Provider>;
+}

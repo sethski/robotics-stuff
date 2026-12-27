@@ -1,21 +1,24 @@
 import type { PlacedPart, RobotDesign } from './types';
 
 let nextId = 1;
-export function newInstanceId(prefix = 'p'): string {
-  nextId += 1;
-  return `${prefix}_${nextId.toString(36)}`;
+export function newInstanceId(prefix = 'p', design?: RobotDesign): string {
+  // Imported IDs near the safe integer limit can force the counter to wrap.
+  let id: string;
+  do {
+    nextId = nextId >= Number.MAX_SAFE_INTEGER ? 1 : nextId + 1;
+    id = `${prefix}_${nextId.toString(36)}`;
+  } while (design?.parts.some((part) => part.instanceId === id));
+  return id;
 }
 
-/** Bump the instance-id counter so new IDs never collide with loaded designs. */
+/** Bump the counter past previously generated IDs. Other identifiers are opaque. */
 export function syncInstanceIdCounter(design: RobotDesign): void {
-  let max = nextId;
   for (const part of design.parts) {
     const match = /^[a-z0-9-]+_([0-9a-z]+)$/i.exec(part.instanceId);
     if (!match) continue;
     const n = parseInt(match[1], 36);
-    if (!Number.isNaN(n) && n >= max) max = n + 1;
+    if (Number.isSafeInteger(n) && n > nextId) nextId = n;
   }
-  nextId = max;
 }
 
 function placed(partId: string, extras: Partial<PlacedPart> = {}): PlacedPart {

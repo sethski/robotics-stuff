@@ -1,5 +1,4 @@
 import { getPart } from '../parts/registry';
-import type { MountSurface, SnapPoint } from '../parts/types';
 import type { GridPlacement, PlacedPart, RobotDesign, SnapPlacement } from './types';
 
 function rotatedFootprint(partId: string, rotationSteps: number): { cols: number; rows: number } {
@@ -8,22 +7,10 @@ function rotatedFootprint(partId: string, rotationSteps: number): { cols: number
   return fp;
 }
 
-/** Snap hosts must be the root chassis or an already-placed part. */
+// The current catalogue exposes mounting sites only on the chassis. A guest's
+// attachment point (e.g. a wheel shaft) cannot serve as another guest's host.
 export function isValidSnapHost(part: PlacedPart): boolean {
-  if (part.partId === 'chassis-2wd' && part.placement === null) return true;
-  return part.placement !== null;
-}
-
-function hostSurface(hostPartId: string, surfaceId: string, params: Record<string, number>): MountSurface {
-  const def = getPart(hostPartId);
-  const surfaces = def.surfaces;
-  if (!surfaces?.length) throw new Error(`Part ${hostPartId} has no mount surfaces`);
-  // Chassis rebuilds the grid from params in its def; for MVP read the static default surface
-  // and recompute cols/rows if pitch/length present — keep simple: use def.surfaces[0] match by id.
-  const surface = surfaces.find((s) => s.id === surfaceId);
-  if (!surface) throw new Error(`Unknown surface ${surfaceId}`);
-  void params;
-  return surface;
+  return part.partId === 'chassis-2wd' && part.placement === null;
 }
 
 export function occupiedCells(
@@ -57,27 +44,25 @@ export function canPlaceGrid(
 ): boolean {
   const part = design.parts.find((p) => p.instanceId === instanceId);
   const host = design.parts.find((p) => p.instanceId === hostInstanceId);
-  if (!part || !host) return false;
+  if (!part || !host || part === host || !isValidSnapHost(host)) return false;
+  if (![col, row, rotationSteps].every(Number.isInteger) || rotationSteps < 0 || rotationSteps > 3) {
+    return false;
+  }
   const fp = rotatedFootprint(part.partId, rotationSteps);
-  if (fp.cols <= 0 || fp.rows <= 0) return false;
-  const surface = hostSurface(host.partId, surfaceId, host.params);
+  const surface = getPart(host.partId).surfaces?.find((s) => s.id === surfaceId);
+  if (!surface || fp.cols <= 0 || fp.rows <= 0) return false;
   if (col < 0 || row < 0 || col + fp.cols > surface.cols || row + fp.rows > surface.rows) {
     return false;
   }
-  // Ignore the instance's own cells when nudging.
-  const ghost: RobotDesign = {
-    ...design,
-    parts: design.parts.map((p) =>
-      p.instanceId === instanceId ? { ...p, placement: null } : p,
-    ),
-  };
-  const used = occupiedCells(ghost, hostInstanceId, surfaceId);
-  for (let c = 0; c < fp.cols; c += 1) {
-    for (let r = 0; r < fp.rows; r += 1) {
-      if (used.has(`${col + c},${row + r}`)) return false;
-    }
-  }
-  return true;
+  // Compare rectangles directly so a full-deck search doesn't rebuild a cell set per hole.
+  return !design.parts.some((other) => {
+    const p = other.placement;
+    if (other === part || p?.kind !== 'grid') return false;
+    if (p.hostInstanceId !== hostInstanceId || p.surfaceId !== surfaceId) return false;
+    const otherSize = rotatedFootprint(other.partId, p.rotationSteps);
+    return col < p.col + otherSize.cols && col + fp.cols > p.col &&
+      row < p.row + otherSize.rows && row + fp.rows > p.row;
+  });
 }
 
 export function placeOnGrid(
@@ -90,7 +75,7 @@ export function placeOnGrid(
   rotationSteps: number,
 ): RobotDesign {
   if (!canPlaceGrid(design, instanceId, hostInstanceId, surfaceId, col, row, rotationSteps)) {
-    throw new Error('Invalid grid placement');
+    throw new Error('Invalid grid placement. Choose open cells inside the deck.');
   }
   const placement: GridPlacement = {
     kind: 'grid',
@@ -107,12 +92,6 @@ export function placeOnGrid(
   };
 }
 
-function snapById(partId: string, snapId: string): SnapPoint {
-  const snap = getPart(partId).snaps.find((s) => s.id === snapId);
-  if (!snap) throw new Error(`Unknown snap ${snapId} on ${partId}`);
-  return snap;
-}
-
 export function canPlaceSnap(
   design: RobotDesign,
   instanceId: string,
@@ -122,10 +101,12 @@ export function canPlaceSnap(
 ): boolean {
   const part = design.parts.find((p) => p.instanceId === instanceId);
   const host = design.parts.find((p) => p.instanceId === hostInstanceId);
-  if (!part || !host || !isValidSnapHost(host)) return false;
-  const a = snapById(part.partId, partSnapId);
-  const b = snapById(host.partId, hostSnapId);
-  if (a.type !== b.type) return false;
+  if (!part || !host || part === host || part.partId === 'chassis-2wd' || !isValidSnapHost(host)) {
+    return false;
+  }
+  const a = getPart(part.partId).snaps.find((s) => s.id === partSnapId);
+  const b = getPart(host.partId).snaps.find((s) => s.id === hostSnapId);
+  if (!a || !b || a.type !== b.type) return false;
   const taken = design.parts.some(
     (p) =>
       p.instanceId !== instanceId &&
@@ -144,7 +125,7 @@ export function placeOnSnap(
   partSnapId: string,
 ): RobotDesign {
   if (!canPlaceSnap(design, instanceId, hostInstanceId, hostSnapId, partSnapId)) {
-    throw new Error('Invalid snap placement');
+    throw new Error('Invalid snap placement. Choose a free wheel mount.');
   }
   const placement: SnapPlacement = {
     kind: 'snap',
@@ -196,4 +177,33 @@ export function listSnapTargets(
     }
   }
   return out;
+}
+
+/** First free mount, or the first open deck rectangle in row order. */
+export function autoPlacePart(design: RobotDesign, instanceId: string): RobotDesign {
+  const part = design.parts.find((p) => p.instanceId === instanceId);
+  if (!part) throw new Error('Select a part to place.');
+  const host = design.parts.find(isValidSnapHost);
+  if (!host) throw new Error('Add a chassis before placing parts.');
+  if (part === host) return design;
+
+  const snap = listSnapTargets(design, instanceId)[0];
+  if (snap) {
+    return placeOnSnap(design, instanceId, snap.hostInstanceId, snap.hostSnapId, snap.partSnapId);
+  }
+  const fp = getPart(part.partId).footprint;
+  if (!fp.cols || !fp.rows) throw new Error('All wheel mounts are occupied.');
+  for (const surface of getPart(host.partId).surfaces ?? []) {
+    for (const steps of [0, 1]) {
+      const { cols, rows } = rotatedFootprint(part.partId, steps);
+      for (let row = 0; row <= surface.rows - rows; row += 1) {
+        for (let col = 0; col <= surface.cols - cols; col += 1) {
+          if (canPlaceGrid(design, instanceId, host.instanceId, surface.id, col, row, steps)) {
+            return placeOnGrid(design, instanceId, host.instanceId, surface.id, col, row, steps);
+          }
+        }
+      }
+    }
+  }
+  throw new Error('No space on the deck. Move or remove another part.');
 }

@@ -106,6 +106,7 @@ export function reassignPin(
   if (!board || !board.kinds.includes(pinDef.kind)) {
     throw new Error(`Board pin ${boardPin} cannot accept kind ${pinDef.kind}`);
   }
+  if (target.pinMap[partPinId] === boardPin) return design;
   return {
     ...design,
     parts: design.parts.map((p) =>

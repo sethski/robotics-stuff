@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { act, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEmptyDesign, createStarterDesign } from '../../src/design/createDesign';
+import { loadDesign, saveDesign, STORAGE_KEY } from '../../src/design/persist';
+import { DesignProvider, useDesign, type DesignApi } from '../../src/state/DesignContext';
+
+let root: Root;
+let api: DesignApi;
+
+function Probe() {
+  api = useDesign();
+  return null;
+}
+
+function mount() {
+  root = createRoot(document.createElement('div'));
+  act(() => root.render(<StrictMode><DesignProvider><Probe /></DesignProvider></StrictMode>));
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.clear();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('DesignProvider', () => {
+  it('starts with a placed robot and respects a saved empty workspace on the next visit', () => {
+    mount();
+    expect(api.design.parts).toHaveLength(9);
+    expect(api.design.parts.filter((p) => !p.placement).map((p) => p.partId)).toEqual(['chassis-2wd']);
+    expect(api.canUndo).toBe(false);
+    act(() => api.clearDesign());
+    act(() => root.unmount());
+    mount();
+    expect(api.design).toEqual(createEmptyDesign());
+    act(() => api.loadStarter());
+    expect(api.design.parts.filter((p) => p.placement)).toHaveLength(8);
+    expect(loadDesign()).toEqual(api.design);
+    act(() => api.undo());
+    expect(loadDesign()).toEqual(createEmptyDesign());
+  });
+
+  it('places and wires the latest selection, and persists undo and redo across batched edits', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    act(() => {
+      api.addFromPalette('chassis-2wd');
+      api.addFromPalette('dc-motor');
+      api.autoPlace();
+    });
+    const mounted = api.design;
+    expect(mounted.parts[1].placement).toMatchObject({ kind: 'grid', col: 0, row: 0 });
+    expect(mounted.parts[1].pinMap.pwm).toBe('D3');
+    act(() => api.undo());
+    expect(loadDesign()?.parts[1].placement).toBeNull();
+    expect(api.canRedo).toBe(true);
+    act(() => api.redo());
+    expect(loadDesign()).toEqual(mounted);
+    act(() => {
+      api.rotateSelected(-1);
+      api.nudge(1, 0);
+    });
+    expect(api.design.parts[1].placement).toMatchObject({ col: 1, rotationSteps: 3 });
+    act(() => api.undo());
+    act(() => api.select(null));
+    expect(api.canRedo).toBe(true);
+    act(() => api.addFromPalette('wheel-65'));
+    expect(api.canRedo).toBe(false);
+    act(() => api.autoPlace());
+    expect(api.design.parts.at(-1)?.placement).toMatchObject({ kind: 'snap' });
+    act(() => api.removeSelected());
+    expect(api.design.parts).toHaveLength(2);
+    expect(api.design.selectedInstanceId).toBeNull();
+  });
+
+  it('returns attachments to the tray on chassis removal, with a single undo to restore them', () => {
+    mount();
+    const chassis = api.design.parts.find((p) => p.partId === 'chassis-2wd')!;
+    act(() => api.select(chassis.instanceId));
+    const original = api.design;
+    act(() => api.removeSelected());
+    expect(api.design.parts).toHaveLength(8);
+    expect(api.design.parts.every((p) => p.placement === null)).toBe(true);
+    expect(loadDesign()).toEqual(api.design);
+    act(() => api.undo());
+    expect(api.design).toEqual(original);
+    expect(api.canUndo).toBe(false);
+  });
+
+  it('reports rejected operations without touching the robot, history or stored design', () => {
+    mount();
+    const original = api.design;
+    const sensor = original.parts.find((p) => p.partId === 'hc-sr04')!;
+    const chassis = original.parts.find((p) => p.partId === 'chassis-2wd')!;
+    act(() => api.placeGrid(sensor.instanceId, chassis.instanceId, 'deck', -1, 0, 0));
+    expect(api.error).toMatch(/deck/);
+    act(() => api.clearError());
+    expect(api.error).toBeNull();
+    act(() => api.addFromPalette('chassis-2wd'));
+    expect(api.error).toMatch(/chassis/);
+    act(() => api.replaceDesign({ ...original, parts: [sensor, sensor] }));
+    expect(api.error).toMatch(/unique/);
+    expect(api.design).toEqual(original);
+    expect(api.canUndo).toBe(false);
+    expect(loadDesign()).toBeNull();
+  });
+
+  it('validates replacements, restores loaded IDs and avoids retaining mutable input references', () => {
+    mount();
+    const incoming = createStarterDesign();
+    incoming.parts[0].instanceId = 'chassis-2wd_zzzz';
+    act(() => api.replaceDesign(incoming));
+    incoming.parts.length = 0;
+    expect(api.design.parts).toHaveLength(9);
+    act(() => api.addFromPalette('dc-motor'));
+    expect(parseInt(api.design.selectedInstanceId!.split('_')[1], 36)).toBeGreaterThan(parseInt('zzzz', 36));
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('leaves unreadable data untouched until the user saves a change', () => {
+    localStorage.setItem(STORAGE_KEY, '{}');
+    mount();
+    expect(api.error).toMatch(/invalid/);
+    expect(api.design.parts).toHaveLength(9);
+    act(() => api.load());
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('{}');
+    act(() => api.save());
+    expect(api.error).toBeNull();
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('keeps edits and undo available when browser storage fails', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    mount();
+    expect(api.error).toMatch(/storage/i);
+    act(() => api.clearDesign());
+    expect(api.design).toEqual(createEmptyDesign());
+    expect(api.error).toMatch(/save/);
+    expect(writes).toHaveBeenCalledOnce();
+    act(() => api.undo());
+    expect(api.design.parts).toHaveLength(9);
+    vi.restoreAllMocks();
+    act(() => api.save());
+    expect(api.error).toBeNull();
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('leaves a wheel in the tray if there is no chassis or no free mount', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    act(() => {
+      api.addFromPalette('wheel-65');
+      api.autoPlace();
+    });
+    expect(api.error).toMatch(/chassis/);
+    expect(api.design.parts[0].placement).toBeNull();
+    act(() => {
+      api.addFromPalette('chassis-2wd');
+      for (let i = 0; i < 5; i++) {
+        api.addFromPalette('wheel-65');
+        api.autoPlace();
+      }
+    });
+    expect(api.error).toMatch(/occupied/);
+    expect(api.design.parts.filter((p) => p.placement)).toHaveLength(4);
+    expect(api.design.parts.at(-1)?.placement).toBeNull();
+  });
+
+  it('reports exhausted pins without discarding the new part or duplicating a signal', () => {
+    saveDesign(createEmptyDesign());
+    mount();
+    act(() => {
+      api.addFromPalette('chassis-2wd');
+      api.addFromPalette('uno-r3');
+      api.autoPlace();
+      for (let i = 0; i < 4; i++) {
+        api.addFromPalette('ir-line-pair');
+        api.autoPlace();
+      }
+    });
+    expect(api.error).toMatch(/unassigned/);
+    const sensor = api.design.parts.at(-1)!;
+    expect(sensor.placement?.kind).toBe('grid');
+    expect(sensor.pinMap.left).toBeUndefined();
+    expect(sensor.pinMap.vcc).toBe('5V');
+    act(() => api.reassignPin('left', 'A0'));
+    expect(api.error).toMatch(/already in use/);
+    expect(loadDesign()).toEqual(api.design);
+  });
+
+  it('loads a saved edit without adding repeated loads to undo history', () => {
+    mount();
+    const original = api.design;
+    saveDesign(createEmptyDesign());
+    act(() => {
+      api.load();
+      api.load();
+    });
+    expect(api.design).toEqual(createEmptyDesign());
+    act(() => api.undo());
+    expect(api.design).toEqual(original);
+  });
+});
