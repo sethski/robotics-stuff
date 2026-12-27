@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { PartDef, PartPiece } from './types';
 
+export const ULTRASONIC_TIP = [0, -0.009, 0.020] as const;
+
 export interface UltrasonicParams {
   boardWidth: number;
   boardHeight: number;

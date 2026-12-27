@@ -33,9 +33,11 @@ function plateShape(length: number, width: number): THREE.Shape {
   return shape;
 }
 
+export const AXLE_HEIGHT = 0.014;
+
 function mountGrid(params: ChassisParams): MountSurface {
-  const cols = Math.floor((params.length * 0.85) / params.pitch);
-  const rows = Math.floor((params.width * 0.85) / params.pitch);
+  const cols = Math.floor((params.length - 0.004) / params.pitch);
+  const rows = Math.floor((params.width - 0.004) / params.pitch);
   return {
     id: 'deck',
     origin: [-(cols - 1) * params.pitch / 2, -(rows - 1) * params.pitch / 2, params.thickness],
@@ -55,10 +57,11 @@ export const chassis: PartDef<ChassisParams> = {
   codeable: false,
   footprint: { cols: 0, rows: 0 },
   snaps: [
-    { id: 'wheel-fl', type: 'wheel-shaft', position: [-0.07, 0.05, 0], normal: [0, 1, 0] },
-    { id: 'wheel-fr', type: 'wheel-shaft', position: [0.07, 0.05, 0], normal: [0, 1, 0] },
-    { id: 'wheel-rl', type: 'wheel-shaft', position: [-0.07, -0.05, 0], normal: [0, -1, 0] },
-    { id: 'wheel-rr', type: 'wheel-shaft', position: [0.07, -0.05, 0], normal: [0, -1, 0] },
+    // +X is forward, +Y is left. Wheel centres clear the edge of the deck.
+    { id: 'wheel-fl', type: 'wheel-shaft', position: [0.042, 0.065, AXLE_HEIGHT], normal: [0, 1, 0] },
+    { id: 'wheel-fr', type: 'wheel-shaft', position: [0.042, -0.065, AXLE_HEIGHT], normal: [0, -1, 0] },
+    { id: 'wheel-rl', type: 'wheel-shaft', position: [-0.03175, 0.065, AXLE_HEIGHT], normal: [0, 1, 0] },
+    { id: 'wheel-rr', type: 'wheel-shaft', position: [-0.03175, -0.065, AXLE_HEIGHT], normal: [0, -1, 0] },
   ],
   pins: [],
   surfaces: [mountGrid(DEFAULTS)],

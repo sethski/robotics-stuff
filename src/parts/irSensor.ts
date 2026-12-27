@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { PartDef, PartPiece } from './types';
 
+export const LEFT_EYE = [0.010, -0.011, 0] as const;
+export const RIGHT_EYE = [-0.010, -0.011, 0] as const;
+
 export interface IrSensorParams {
   boardWidth: number;
   boardHeight: number;

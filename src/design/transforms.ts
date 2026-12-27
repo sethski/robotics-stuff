@@ -71,9 +71,15 @@ export function worldPosition(
 
   const host = findPart(design, placement.hostInstanceId);
   const surface = hostSurface(host.partId, placement.surfaceId, host.params);
+  // Grid placement stores the lowest occupied cell. Geometry pivots at
+  // the centre of its footprint, including after a quarter turn.
+  const { cols, rows } = getPart(part.partId).footprint;
+  const sideways = placement.rotationSteps % 2 !== 0;
+  const col = placement.col + ((sideways ? rows : cols) - 1) / 2;
+  const row = placement.row + ((sideways ? cols : rows) - 1) / 2;
   const local = new THREE.Vector3(
-    surface.origin[0] + placement.col * surface.pitch,
-    surface.origin[1] + placement.row * surface.pitch,
+    surface.origin[0] + col * surface.pitch,
+    surface.origin[1] + row * surface.pitch,
     surface.origin[2],
   );
   return local.applyMatrix4(worldMatrix(design, host.instanceId, visited));
