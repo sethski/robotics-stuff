@@ -23,3 +23,28 @@ export function seedPlacedStarter(): RobotDesign {
   for (const p of d.parts) d = autoAssignPins(d, p.instanceId);
   return { ...d, selectedInstanceId: null };
 }
+
+/** The original demo placed its sensors sideways. Upgrade only its unchanged
+ * mount and pin pattern, preserving instance IDs and the user's selection. */
+export function upgradeDemo(design: RobotDesign): RobotDesign {
+  const original = [null, '0,0', '27,0', '37,0', 'wheel-rl', 'wheel-rr', '27,8', '0,21', '27,13'];
+  if (design.parts.length !== original.length) return design;
+  const matches = design.parts.every(({ placement: p }, i) => {
+    if (p?.kind === 'grid') return !p.rotationSteps && original[i] === [p.col, p.row].join(',');
+    return original[i] === (p?.hostSnapId ?? null);
+  });
+  if (!matches) return design;
+  const starter = seedPlacedStarter();
+  if (!design.parts.every(({ partId, pinMap, params }, i) => {
+    const expected = starter.parts[i];
+    return expected.partId === partId && !Object.keys(params).length
+      && Object.keys(pinMap).length === Object.keys(expected.pinMap).length
+      && Object.entries(pinMap).every(([pin, name]) => expected.pinMap[pin] === name);
+  })) return design;
+
+  const parts = design.parts.map((part, i) => {
+    const placement = starter.parts[i].placement;
+    return placement ? { ...part, placement: { ...placement, hostInstanceId: design.parts[0].instanceId } } : part;
+  });
+  return { ...design, parts };
+}

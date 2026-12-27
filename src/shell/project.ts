@@ -1,3 +1,4 @@
+import { upgradeDemo } from '../design/seedPlacedStarter';
 import { starterSketch } from '../engine/simulationHardware';
 import { parseCourse, type TrackSelection } from '../race/track';
 import { parseDesign } from '../design/persist';
@@ -74,7 +75,7 @@ export function parseProject(text: string): Project {
     }
     return project;
   }
-  return { design: parseDesign(text), sketch: { name: 'Imported robot', source: null } };
+  return { design: upgradeDemo(parseDesign(text)), sketch: { name: 'Imported robot', source: null } };
 }
 
 export function download(name: string, data: string, type: string) {

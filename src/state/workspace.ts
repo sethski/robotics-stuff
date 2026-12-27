@@ -1,3 +1,4 @@
+import { upgradeDemo } from '../design/seedPlacedStarter';
 import { parseDesign } from '../design/persist';
 import type { RobotDesign } from '../design/types';
 import { loadCourse, parseSelection, type TrackSelection } from '../race/track';
@@ -56,7 +57,11 @@ export function loadWorkspace(onError?: (message: string) => void): Workspace | 
   if (raw === null) return null;
   try {
     if (key === LEGACY_KEY) {
-      return { design: parseDesign(raw), sketch: readSketch(), selection: loadCourse() };
+      const sketch = readSketch();
+      const legacy = parseDesign(raw);
+      const design = sketch.source === null ? upgradeDemo(legacy) : legacy;
+      if (design !== legacy) onError?.('Updated the original starter layout for line following.');
+      return { design, sketch, selection: loadCourse() };
     }
     const { design, sketch, selection } = JSON.parse(raw);
     if (!isSketch(sketch)) throw new Error('Invalid sketch.');

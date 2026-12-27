@@ -6,6 +6,9 @@ import { createEmptyDesign, createStarterDesign, newInstanceId, syncInstanceIdCo
 import { parseDesign } from '../../src/design/persist';
 import { LEGACY_KEY as STORAGE_KEY } from '../../src/state/workspace';
 import { seedLegacy, savedDesign } from '../storage';
+import { autoAssignPins } from '../../src/design/pins';
+import { createSimulation, starterSketch } from '../../src/engine/simulation';
+import { STARTER_TRACK } from '../../src/race/track';
 import { seedPlacedStarter } from '../../src/design/seedPlacedStarter';
 import { getPart } from '../../src/parts/registry';
 import type { PlacedPart } from '../../src/design/types';
@@ -106,6 +109,20 @@ describe('design import', () => {
     d.selectedInstanceId = d.parts.at(-1)!.instanceId;
     seedLegacy(d);
     expect(savedDesign()).toEqual(d);
+
+    const wired = d.parts.reduce((design, part) => autoAssignPins(design, part.instanceId), d);
+    seedLegacy(wired);
+    const migrated = savedDesign()!;
+    expect(migrated.parts.map(p => p.instanceId)).toEqual(wired.parts.map(p => p.instanceId));
+    expect(migrated.selectedInstanceId).toBe(d.selectedInstanceId);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify(wired));
+    const sim = createSimulation(migrated, starterSketch(migrated), STARTER_TRACK);
+    for (let i = 0; i < 1000 && sim.frame.status === 'running'; i++) sim.step();
+    expect(sim.frame).toMatchObject({ status: 'finished', elapsedMs: 18640 });
+
+    wired.parts[2].pinMap.pwm = 'D9';
+    seedLegacy(wired);
+    expect(savedDesign()).toEqual(wired);
   });
 
   it('rejects an overlapping deck, cyclic host, occupied shaft and bad pin assignments', () => {
