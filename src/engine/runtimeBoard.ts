@@ -1,5 +1,8 @@
 import { SketchError } from './runtimeTokens';
 
+type Ultrasonic = Readonly<{ trigger: number; echo: number; durationUs: number }>;
+const INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
+
 export type Board = {
   time: number;
   wake: number;
@@ -8,13 +11,16 @@ export type Board = {
   inputs: Readonly<Record<number, number>>;
   outputs: Record<number, number>;
   modes: Record<number, number>;
+  sensor?: Ultrasonic;
+  triggerHigh?: number;
+  echoPending: boolean;
   serial: string[];
 };
 
 export type Instruction = (board: Board) => void;
 
 export const constants = new Map(Object.entries({
-  HIGH: 1, LOW: 0, true: 1, false: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2,
+  HIGH: 1, LOW: 0, true: 1, false: 0, INPUT, OUTPUT, INPUT_PULLUP,
   LED_BUILTIN: 13, A0: 14, A1: 15, A2: 16, A3: 17, A4: 18, A5: 19,
 }));
 
@@ -44,7 +50,9 @@ export const api = new Map<string, Api>(Object.entries({
     arity: [1],
     run(b, [n], line) {
       pin(n, line);
-      const value = b.inputs[n] ?? b.outputs[n] ?? (b.modes[n] === 2 ? 1 : 0);
+      const value = b.modes[n] === OUTPUT
+        ? b.outputs[n] ?? 0
+        : b.inputs[n] ?? (b.modes[n] === INPUT_PULLUP ? 1 : 0);
       return Number(value !== 0);
     },
   },
@@ -60,8 +68,10 @@ export const api = new Map<string, Api>(Object.entries({
   pulseIn: {
     arity: [2, 3],
     run(b, [n, level, timeout = 1_000_000], line) {
-      // The simulated ultrasonic sensor reports its HIGH pulse width in microseconds.
-      const duration = b.inputs[pin(n, line)] ?? 0;
+      pin(n, line);
+      if (!b.echoPending || b.sensor?.echo !== n || b.modes[n] === OUTPUT) return 0;
+      b.echoPending = false;
+      const duration = b.sensor.durationUs;
       return level && duration <= timeout ? Math.trunc(duration) : 0;
     },
   },
@@ -81,15 +91,38 @@ export const api = new Map<string, Api>(Object.entries({
     run(b, [n, mode], line) {
       if (![0, 1, 2].includes(mode)) throw new SketchError(line, 'Use INPUT, OUTPUT or INPUT_PULLUP.');
       b.modes[pin(n, line)] = mode;
+      if (mode !== OUTPUT) {
+        delete b.outputs[n];
+        if (b.triggerHigh === n) b.triggerHigh = undefined;
+      }
     },
   },
   digitalWrite: {
     arity: [2], action: true,
-    run(b, [n, value], line) { b.outputs[pin(n, line)] = value ? 255 : 0; },
+    run(b, [n, value], line) {
+      pin(n, line);
+      if (b.modes[n] !== OUTPUT) {
+        b.modes[n] = value ? INPUT_PULLUP : INPUT;
+        return;
+      }
+      b.outputs[n] = value ? 255 : 0;
+      if (b.sensor?.trigger === n) {
+        // Model one echo on the falling edge of a digital trigger pulse.
+        if (value) b.triggerHigh = n;
+        else if (b.triggerHigh === n) {
+          b.triggerHigh = undefined;
+          b.echoPending = true;
+        }
+      }
+    },
   },
   analogWrite: {
     arity: [2], action: true,
-    run(b, [n, value], line) { b.outputs[pin(n, line)] = clamp(Math.trunc(value), 0, 255); },
+    run(b, [n, value], line) {
+      b.modes[pin(n, line)] = OUTPUT;
+      if (b.triggerHigh === n) b.triggerHigh = undefined;
+      b.outputs[n] = clamp(Math.trunc(value), 0, 255);
+    },
   },
   delay: { arity: [1], action: true, run: (b, [ms], line) => sleep(b, ms, line) },
   delayMicroseconds: { arity: [1], action: true, run: (b, [us], line) => sleep(b, us / 1000, line) },
@@ -109,15 +142,18 @@ function sleep(board: Board, ms: number, line: number) {
 // All jumps go forward. At most one pass over startup + loop can run per tick.
 export function startBoard(globals: Instruction[], setup: Instruction[], loop: Instruction[]) {
   const board: Board = {
-    time: 0, wake: 0, pc: 0, slots: [], inputs: {}, outputs: {}, modes: {}, serial: [],
+    time: 0, wake: 0, pc: 0, slots: [], inputs: {}, outputs: {}, modes: {}, serial: [], echoPending: false,
   };
   // Branch addresses are local to each section.
   const sections = [globals, setup, loop];
   let section = 0;
   return {
-    step(ms: number, inputs: Readonly<Record<number, number>>) {
+    step(ms: number, inputs: Readonly<Record<number, number>>, sensor?: Ultrasonic) {
       if (!Number.isFinite(ms) || ms < 0) throw new SketchError(1, 'Invalid simulation timestep.');
       board.inputs = inputs;
+      if (sensor?.trigger !== board.triggerHigh) board.triggerHigh = undefined;
+      board.sensor = sensor;
+      board.echoPending = false;
       board.serial = [];
       while (board.time + clockToleranceMs >= board.wake) {
         const program = sections[section];
