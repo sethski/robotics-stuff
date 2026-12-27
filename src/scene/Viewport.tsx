@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useRef, type ComponentRef } from 'react';
-import { ACESFilmicToneMapping } from 'three';
+import { ACESFilmicToneMapping, Color } from 'three';
 import WebGL from 'three/addons/capabilities/WebGL.js';
 import { useDesign } from '../state/DesignContext';
 import { fitZoom, homePose, type CameraView } from './camera';
@@ -39,18 +39,40 @@ function CameraRig({ view, resetKey, zoom }: CameraProps) {
 
 const webGLAvailable = WebGL.isWebGL2Available();
 const camera = { near: 0.002, far: 8, fov: 30 };
-const gl = { antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1 };
+const gl = { antialias: true, toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.88 };
 const background = '#dde2e7';
+
+// Use the same parts, hit tests and camera on browsers without WebGL 2.
+// Only load the software renderer if needed, and keep input on Fiber's canvas.
+async function vectorRenderer() {
+  const { SVGRenderer } = await import('three/addons/renderers/SVGRenderer.js');
+  const renderer = new SVGRenderer();
+  renderer.setClearColor(new Color(background), 1);
+  renderer.setPrecision(1);
+  return renderer;
+}
+
+function VectorStudio({ grid }: { grid: boolean }) {
+  const { gl, events } = useThree();
+  useLayoutEffect(() => {
+    const svg = gl.domElement;
+    Object.assign(svg.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+    events.connected?.appendChild(svg);
+    return () => svg.remove();
+  }, [gl, events.connected]);
+
+  return (
+    <>
+      <ambientLight color="#a9b3c3" />
+      <directionalLight position={[2, 3, 2]} />
+      {grid && <gridHelper args={[1, 50]} material-color="#cad2da" renderOrder={-2} />}
+      <RobotView simplified />
+    </>
+  );
+}
 
 export function Viewport({ grid, ...props }: CameraProps & { grid: boolean }) {
   const { select } = useDesign();
-  if (!webGLAvailable) {
-    return (
-      <div role="status" style={{ display: 'grid', placeItems: 'center', height: '100%', background }}>
-        Enable WebGL 2 in your browser to view the robot in 3D.
-      </div>
-    );
-  }
   return (
     <Canvas
       aria-label="3D robot workspace"
@@ -58,14 +80,16 @@ export function Viewport({ grid, ...props }: CameraProps & { grid: boolean }) {
       frameloop="demand"
       dpr={[1, 1.75]}
       camera={camera}
-      gl={gl}
+      gl={webGLAvailable ? gl : vectorRenderer}
       shadows="percentage"
       onPointerMissed={(event) => { if (event.button === 0) select(null); }}
     >
       <CameraRig {...props} />
-      <Studio grid={grid} tier="high">
-        <RobotView />
-      </Studio>
+      {webGLAvailable ? (
+        <Studio grid={grid} tier="high">
+          <RobotView />
+        </Studio>
+      ) : <VectorStudio grid={grid} />}
     </Canvas>
   );
 }

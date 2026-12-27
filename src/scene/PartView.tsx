@@ -57,6 +57,7 @@ export function PartView({ partId, params, detail = 'high', selected }: PartView
           key={piece.name}
           geometry={piece.geometry}
           material={palette[piece.material]}
+          renderOrder={partId === 'chassis-2wd' ? -1 : 0}
           castShadow
           receiveShadow
         />

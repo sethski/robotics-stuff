@@ -6,6 +6,7 @@ import type { PlacedPart, RobotDesign } from '../design/types';
 import { useDesign } from '../state/DesignContext';
 import { CodeableMark } from './CodeableMark';
 import { MountTargets } from './MountTargets';
+import { PartView } from './PartView';
 import { PartLOD } from './PartLOD';
 import { isTap } from './interaction';
 import {
@@ -17,7 +18,7 @@ export function visibleParts(design: RobotDesign): PlacedPart[] {
   return design.parts.filter(isSceneVisible);
 }
 
-export function RobotView() {
+export function RobotView({ simplified = false }: { simplified?: boolean }) {
   const { design, select, enterCodeFromBoard } = useDesign();
 
   const selected = design.parts.find((p) => p.instanceId === design.selectedInstanceId);
@@ -51,8 +52,12 @@ export function RobotView() {
               if (!placing && def.codeable && isTap(e)) enterCodeFromBoard(p.instanceId);
             }}
           >
-            <PartLOD partId={p.partId} params={p.params} selected={p === selected} />
-            {def.codeable && (
+            {simplified ? (
+              <PartView partId={p.partId} params={p.params} selected={p === selected} detail="low" />
+            ) : (
+              <PartLOD partId={p.partId} params={p.params} selected={p === selected} />
+            )}
+            {!simplified && def.codeable && (
               <CodeableMark active partId={p.partId} params={p.params} />
             )}
           </group>
